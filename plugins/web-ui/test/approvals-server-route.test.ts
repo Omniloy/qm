@@ -85,9 +85,19 @@ const core = createServer((req: IncomingMessage, res) => {
     if (url.startsWith("/v1/approvals/a-subagent")) {
       res.end(
         JSON.stringify({
-          sessionId: url.includes("hidden") ? "hidden" : "subagent",
-          request: { ...storedRequest, conversation: { threadRef: "agent:main:subagent:abc" } },
+          sessionId: url.includes("hidden") ? "hidden" : url.includes("slack-session") ? "subagent-slack" : "subagent",
+          request: {
+            ...storedRequest,
+            surface: url.includes("cron") ? "cron" : "web",
+            conversation: { threadRef: "agent:main:subagent:abc" },
+          },
         }),
+      );
+      return;
+    }
+    if (url.startsWith("/v1/sessions/subagent-slack")) {
+      res.end(
+        JSON.stringify({ session: { id: "subagent-slack", surface: "slack", threadRef: "agent:main:subagent:abc" } }),
       );
       return;
     }
@@ -241,6 +251,19 @@ test("subagent conversation approvals still require session visibility", async (
   });
   assert.equal(r.status, 404);
   assert.equal(turnPosts(before).length, 0);
+});
+
+test("subagent conversations started outside the web chat stay unresolvable from the web", async () => {
+  for (const id of ["a-subagent-cron", "a-subagent-slack-session"]) {
+    const before = calls.length;
+    const r = await fetch(`${base}/api/approvals/${id}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ approved: true }),
+    });
+    assert.equal(r.status, 404, id);
+    assert.equal(turnPosts(before).length, 0, id);
+  }
 });
 
 test("worker approvals still require session visibility", async () => {

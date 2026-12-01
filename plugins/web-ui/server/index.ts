@@ -775,9 +775,15 @@ async function requesterApproval(
       json(res, 404, { error: "not_found" });
       return null;
     }
-    if (threadRef.startsWith("swarm:")) {
+    const surface = threadRef.startsWith("swarm:")
+      ? "swarm"
+      : threadRef.startsWith(SUBAGENT_THREAD_PREFIX)
+        ? "web"
+        : null;
+    if (surface) {
       const session = (JSON.parse(visible.text) as { session?: { threadRef?: string; surface?: string } }).session;
-      if (session?.surface !== "swarm" || session.threadRef !== threadRef) {
+      const storedSurface = surface === "web" ? record.request.surface : surface;
+      if (session?.surface !== surface || session.threadRef !== threadRef || storedSurface !== surface) {
         json(res, 404, { error: "not_found" });
         return null;
       }
