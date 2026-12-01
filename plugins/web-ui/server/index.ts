@@ -903,7 +903,7 @@ interface CoreAttachment {
   blobId: string;
 }
 
-const APPROVAL_THREAD_PREFIXES = ["web:", "swarm:"];
+const APPROVAL_THREAD_PREFIXES = ["web:", "swarm:", SUBAGENT_THREAD_PREFIX];
 
 interface CoreApprovalRecord {
   requestId: string;

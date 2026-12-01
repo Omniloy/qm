@@ -82,6 +82,19 @@ const core = createServer((req: IncomingMessage, res) => {
       );
       return;
     }
+    if (url.startsWith("/v1/approvals/a-subagent")) {
+      res.end(
+        JSON.stringify({
+          sessionId: url.includes("hidden") ? "hidden" : "subagent",
+          request: { ...storedRequest, conversation: { threadRef: "agent:main:subagent:abc" } },
+        }),
+      );
+      return;
+    }
+    if (url.startsWith("/v1/sessions/subagent")) {
+      res.end(JSON.stringify({ session: { id: "subagent", surface: "web", threadRef: "agent:main:subagent:abc" } }));
+      return;
+    }
     if (url.startsWith("/v1/sessions/hidden")) {
       res.statusCode = 403;
       res.end(JSON.stringify({ error: "forbidden" }));
@@ -205,6 +218,31 @@ test("a visible worker approval replays its stored request without granting ordi
   assert.equal(posts[0]!.body.surface, "swarm");
   assert.deepEqual(posts[0]!.body.attachments, storedRequest.attachments);
 });
+test("an approval raised in a visible subagent conversation replays on that conversation", async () => {
+  const before = calls.length;
+  const r = await fetch(`${base}/api/approvals/a-subagent`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ approved: true, scope: "once" }),
+  });
+  assert.equal(r.status, 200);
+  const posts = turnPosts(before);
+  assert.equal(posts.length, 1);
+  assert.equal((posts[0]!.body.conversation as { threadRef: string }).threadRef, "agent:main:subagent:abc");
+  assert.deepEqual(posts[0]!.body.approval, { requestId: "a-subagent", approved: true, scope: "once" });
+});
+
+test("subagent conversation approvals still require session visibility", async () => {
+  const before = calls.length;
+  const r = await fetch(`${base}/api/approvals/a-subagent-hidden`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ approved: true }),
+  });
+  assert.equal(r.status, 404);
+  assert.equal(turnPosts(before).length, 0);
+});
+
 test("worker approvals still require session visibility", async () => {
   const before = calls.length;
   const r = await fetch(`${base}/api/approvals/a-swarm-hidden`, {
