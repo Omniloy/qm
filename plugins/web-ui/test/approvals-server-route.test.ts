@@ -85,7 +85,7 @@ const core = createServer((req: IncomingMessage, res) => {
     if (url.startsWith("/v1/approvals/a-subagent")) {
       res.end(
         JSON.stringify({
-          sessionId: url.includes("hidden") ? "hidden" : url.includes("slack-session") ? "subagent-slack" : "subagent",
+          sessionId: ["hidden", "subagent-slack"].find((id) => url.includes(id)) ?? "subagent",
           request: {
             ...storedRequest,
             surface: url.includes("cron") ? "cron" : "web",
@@ -254,7 +254,7 @@ test("subagent conversation approvals still require session visibility", async (
 });
 
 test("subagent conversations started outside the web chat stay unresolvable from the web", async () => {
-  for (const id of ["a-subagent-cron", "a-subagent-slack-session"]) {
+  for (const id of ["a-subagent-cron", "a-subagent-slack"]) {
     const before = calls.length;
     const r = await fetch(`${base}/api/approvals/${id}`, {
       method: "POST",

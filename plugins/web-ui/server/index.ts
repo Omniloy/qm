@@ -775,11 +775,7 @@ async function requesterApproval(
       json(res, 404, { error: "not_found" });
       return null;
     }
-    const surface = threadRef.startsWith("swarm:")
-      ? "swarm"
-      : threadRef.startsWith(SUBAGENT_THREAD_PREFIX)
-        ? "web"
-        : null;
+    const surface = SURFACE_BOUND_THREADS.find(([prefix]) => threadRef.startsWith(prefix))?.[1];
     if (surface) {
       const session = (JSON.parse(visible.text) as { session?: { threadRef?: string; surface?: string } }).session;
       const storedSurface = surface === "web" ? record.request.surface : surface;
@@ -909,7 +905,11 @@ interface CoreAttachment {
   blobId: string;
 }
 
-const APPROVAL_THREAD_PREFIXES = ["web:", "swarm:", SUBAGENT_THREAD_PREFIX];
+const SURFACE_BOUND_THREADS = [
+  ["swarm:", "swarm"],
+  [SUBAGENT_THREAD_PREFIX, "web"],
+] as const;
+const APPROVAL_THREAD_PREFIXES = ["web:", ...SURFACE_BOUND_THREADS.map(([prefix]) => prefix)];
 
 interface CoreApprovalRecord {
   requestId: string;
