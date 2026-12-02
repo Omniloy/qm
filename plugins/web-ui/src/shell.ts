@@ -166,6 +166,7 @@ async function syncVoiceAssistant(autoStart: boolean): Promise<void> {
   if (!voiceAvailable()) return;
   await voice.mountVoiceAssistant({
     autoStart,
+    dockWhenOff: document.body.classList.contains("app-edit-embed"),
     onActiveChange: (active) => {
       voiceActive = active;
       renderSidebarFooter();

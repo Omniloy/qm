@@ -81,7 +81,7 @@ export function appShellHtml(opts: { slug: string; name?: string; portalUrl: str
 </header>
 <main>
   <iframe id="app" src="${path}" title="${slug}"></iframe>
-  <aside id="panel"><div class="drag" id="drag" role="separator" tabindex="0" aria-label="Resize chat" aria-orientation="vertical"></div><iframe id="chat" title="Chat about ${slug}"></iframe></aside>
+  <aside id="panel"><div class="drag" id="drag" role="separator" tabindex="0" aria-label="Resize chat" aria-orientation="vertical"></div><iframe id="chat" title="Chat about ${slug}" allow="microphone; autoplay"></iframe></aside>
 </main>
 <script>
 (() => {
