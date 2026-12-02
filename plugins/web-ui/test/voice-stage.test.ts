@@ -73,7 +73,7 @@ function view(over: Partial<VoiceStageView> = {}): VoiceStageView {
   };
 }
 
-function setup() {
+function setup(options: { dockWhenOff?: boolean } = {}) {
   const calls: string[] = [];
   const typed: string[] = [];
   const opened = { count: 0 };
@@ -93,7 +93,7 @@ function setup() {
   };
   const host = document.createElement("div");
   document.body.append(host);
-  const stage = mountVoiceStage(host, handlers);
+  const stage = mountVoiceStage(host, handlers, options);
   return { host, stage, calls, typed, opened };
 }
 
@@ -151,6 +151,35 @@ test("a closed stage shows the compact dock orb as a real labelled button", asyn
   await settle();
   assert.equal(stage.isOpen, true, "pressing the dock orb opens the stage");
   assert.deepEqual(calls, []);
+  stage.destroy();
+});
+
+test("a stage that docks while off keeps the orb reachable and opens the stage to turn voice on", async () => {
+  const { host, stage, calls } = setup({ dockWhenOff: true });
+  stage.update(view({ state: "off" }));
+  await settle();
+  const button = host.querySelector<HTMLButtonElement>(".voice-dock-orb qm-voice-orb button");
+  assert.ok(button, "the dock orb shows before voice is turned on");
+  assert.equal(button.getAttribute("aria-label"), "Abrir asistente de voz");
+  button.click();
+  await settle();
+  assert.equal(stage.isOpen, true);
+  assert.deepEqual(calls, [], "opening the stage does not start voice by itself");
+  host.querySelector<HTMLButtonElement>(".voice-stage-orb qm-voice-orb button")!.click();
+  await settle();
+  assert.deepEqual(calls, ["orb"], "the stage orb turns voice on");
+  stage.destroy();
+});
+
+test("with the mic off, the stage orb still turns voice on while voice is off", async () => {
+  const { host, stage, calls } = setup({ dockWhenOff: true });
+  stage.update(view({ state: "off", micMode: "off" }));
+  stage.open();
+  await settle();
+  host.querySelector<HTMLButtonElement>(".voice-stage-orb qm-voice-orb button")!.click();
+  await settle();
+  assert.deepEqual(calls, ["orb"]);
+  assert.equal(host.querySelector(".voice-type-input"), null);
   stage.destroy();
 });
 

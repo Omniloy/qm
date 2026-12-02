@@ -122,6 +122,11 @@ test("app shell: a normal signed-in manager gets the shell without an edit link"
     assert.equal(page.status, 200);
     assert.match(page.body, /__qmAppShell/, "the owner's top-level document load gets the shell");
     assert.match(page.body, /<iframe id="app" src="\/"/, "the app renders inside a same-origin frame");
+    assert.match(
+      page.body,
+      /<iframe id="chat"[^>]* allow="microphone; autoplay"/,
+      "the chat column may use the microphone for the voice assistant",
+    );
     const portalLine = page.body.match(/const portal = (".*?");/)?.[1];
     assert.equal(portalLine && JSON.parse(portalLine), PORTAL, "the chat column knows the portal origin");
     assert.doesNotMatch(page.body, /APP<\/body>/, "the shell is served without touching the upstream");

@@ -217,7 +217,11 @@ function focusables(root: HTMLElement): HTMLElement[] {
   ];
 }
 
-export function mountVoiceStage(host: HTMLElement, handlers: VoiceStageHandlers): VoiceStage {
+export function mountVoiceStage(
+  host: HTMLElement,
+  handlers: VoiceStageHandlers,
+  { dockWhenOff = false }: { dockWhenOff?: boolean } = {},
+): VoiceStage {
   let view = EMPTY_VIEW;
   let copy: Copy = COPY[view.language];
   let open = false;
@@ -250,7 +254,7 @@ export function mountVoiceStage(host: HTMLElement, handlers: VoiceStageHandlers)
   const onOrbPress = (e: Event) => {
     const target = e.target as HTMLElement;
     if (target.closest(".voice-dock-orb")) stage.open();
-    else if (view.micMode === "off" && !orbPressed(view)) startTyping();
+    else if (view.micMode === "off" && view.state !== "off" && !orbPressed(view)) startTyping();
     else handlers.onOrbPress();
   };
 
@@ -682,7 +686,7 @@ export function mountVoiceStage(host: HTMLElement, handlers: VoiceStageHandlers)
 
   const surfaceTemplate = () => {
     if (open) return stageTemplate();
-    if (view.state === "off") return nothing;
+    if (view.state === "off" && !dockWhenOff) return nothing;
     return html`<div
       class="voice-dock-orb"
       data-revealed=${revealed ? "true" : "false"}

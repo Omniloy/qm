@@ -78,6 +78,7 @@ export { deleteVoiceModels, downloadVoiceModels, voiceModelStatus } from "./mode
 
 export interface VoiceMountOptions {
   autoStart: boolean;
+  dockWhenOff: boolean;
   onActiveChange(active: boolean): void;
   openView(view: "chats" | "memory"): void;
 }
@@ -657,33 +658,37 @@ export async function mountVoiceAssistant(mount: VoiceMountOptions): Promise<voi
   host = document.createElement("div");
   host.className = "voice-root";
   document.body.append(host);
-  stage = mountVoiceStage(host, {
-    onOrbPress: () => {
-      if (session) session.controller.press();
-      else void startVoice(true);
+  stage = mountVoiceStage(
+    host,
+    {
+      onOrbPress: () => {
+        if (session) session.controller.press();
+        else void startVoice(true);
+      },
+      onToggleMute: () => {
+        if (session) {
+          session.controller.toggleMute();
+          return;
+        }
+        storeVoiceMuted(!storedVoiceMuted());
+        showIdle(idleView?.status ?? "");
+      },
+      onPttDown: () => {
+        if (session) session.controller.pttDown();
+        else void startVoice(true);
+      },
+      onPttUp: () => session?.controller.pttUp(),
+      onOpenTask: (taskRef) => void openTaskRef(taskRef).catch((error: unknown) => swallow("voice: open task", error)),
+      onOpenActivity: openActivity,
+      onTypeInstead: (text) => session?.controller.type(text),
+      onLanguage: (language) => changeVoiceSettings({ language }),
+      onVoice: (voice) => changeVoiceSettings({ voice, language: languageForVoice(runtimeSettings(), voice) }),
+      onMicMode: (micMode) => changeVoiceSettings({ micMode }),
+      onOpen: refreshTranscript,
+      onClose: () => undefined,
     },
-    onToggleMute: () => {
-      if (session) {
-        session.controller.toggleMute();
-        return;
-      }
-      storeVoiceMuted(!storedVoiceMuted());
-      showIdle(idleView?.status ?? "");
-    },
-    onPttDown: () => {
-      if (session) session.controller.pttDown();
-      else void startVoice(true);
-    },
-    onPttUp: () => session?.controller.pttUp(),
-    onOpenTask: (taskRef) => void openTaskRef(taskRef).catch((error: unknown) => swallow("voice: open task", error)),
-    onOpenActivity: openActivity,
-    onTypeInstead: (text) => session?.controller.type(text),
-    onLanguage: (language) => changeVoiceSettings({ language }),
-    onVoice: (voice) => changeVoiceSettings({ voice, language: languageForVoice(runtimeSettings(), voice) }),
-    onMicMode: (micMode) => changeVoiceSettings({ micMode }),
-    onOpen: refreshTranscript,
-    onClose: () => undefined,
-  });
+    { dockWhenOff: mount.dockWhenOff },
+  );
   showIdle();
   void voiceAccess().then((fetched) => {
     access = fetched;
