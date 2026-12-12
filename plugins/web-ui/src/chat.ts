@@ -46,6 +46,7 @@ import {
   FileText,
   Files,
   GitFork,
+  Info,
   Link2,
   Maximize2,
   MessageSquare,
@@ -2480,14 +2481,27 @@ export function createChatSurface(
     const paused = goal.status === "paused";
     const streaming = agent.state.isStreaming;
     const elapsed = goalElapsedLabel(goal.createdAt, Date.now());
+    const explanation =
+      "A goal keeps the agent working toward an objective instead of stopping after one reply. It continues until the goal is complete or blocked. Use Stop to pause it.";
     let title = "Goal";
     if (paused) title = "Goal paused";
     else if (streaming) title = "Pursuing goal";
     return html`
-      <section class="goal-strip ${paused ? "paused" : ""}" aria-live="polite" title=${goal.objective}>
+      <section class="goal-strip ${paused ? "paused" : ""}" aria-live="polite">
         <span class="goal-strip-icon">${icon(paused ? Pause : Target, 13)}</span>
         <span class="goal-strip-title">${title}</span>
-        <span class="goal-strip-objective" dir="auto">${goalObjectiveLabel(goal.objective)}</span>
+        <button
+          type="button"
+          class="goal-strip-info"
+          aria-label="About goals"
+          aria-description=${explanation}
+          ${tip(explanation)}
+        >
+          ${icon(Info, 13)}
+        </button>
+        <span class="goal-strip-objective" dir="auto" title=${goal.objective}
+          >${goalObjectiveLabel(goal.objective)}</span
+        >
         ${goal.floor ? html`<span class="goal-strip-meta">at least ${goal.floor}</span>` : nothing}
         ${paused ? nothing : html`<span class="goal-strip-meta">· ${elapsed}</span>`}
       </section>
