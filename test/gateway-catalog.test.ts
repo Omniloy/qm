@@ -272,8 +272,8 @@ test("resolvable aliases outside the picker do not hide discovered models", asyn
 });
 
 test("gateway-only fallback retains models hidden by picker aliases", async () => {
-  const target = "openai/gpt-6.1-sol";
-  const f = fixture([group(target)], { "gpt-6.1-sol": target });
+  const target = "openai/gpt-6.2-sol";
+  const f = fixture([group(target)], { "gpt-6.2-sol": target });
   await f.catalog.refresh();
   assert.ok(!builtInModelCatalog().some((model) => model.id === `gateway/${target}`));
   const fallback = runtimeFallback({

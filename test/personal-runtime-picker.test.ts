@@ -43,14 +43,14 @@ test("personal API-key picker works without company keys and saves model, effort
     await s.built.config.setModelAccountPolicy({ anthropic: "personal", openai: "personal" });
     await s.built.config.setPersonalModelAuth("U1", true, "openai");
     const before = await s.get();
-    assert.ok(before.modelsByHarness.pi!.includes("gpt-6-astra"));
+    assert.ok(before.modelsByHarness.pi!.includes("gpt-6.3-astra"));
     assert.ok(before.modelsByHarness.pi!.every((id: string) => resolveModel(id)?.provider === "openai"));
     assert.deepEqual(before.modelsByHarness.claude, []);
     assert.deepEqual(before.modelsByHarness.codex, []);
     assert.ok(before.modelsByHarness.pi!.includes(before.effective.modelId));
     assert.equal(before.unavailableReason, undefined);
     assert.doesNotMatch(JSON.stringify(before), /synthetic-openai/);
-    const choice = { harnessId: "pi", modelId: "gpt-6-astra", effortLevel: "high", fastMode: true };
+    const choice = { harnessId: "pi", modelId: "gpt-6.3-astra", effortLevel: "high", fastMode: true };
     const saved = await s.put(choice);
     assert.equal(saved.status, 200);
     assert.deepEqual(((await saved.json()) as Snapshot).effective, choice);
@@ -99,9 +99,9 @@ for (const provider of ["anthropic", "openai"] as const) {
         assert.ok(config.modelsByHarness.claude!.includes("claude-sonnet-5-5"));
         assert.deepEqual(config.modelsByHarness.codex, []);
       } else {
-        assert.ok(config.modelsByHarness.pi!.includes("codex/gpt-6.1-sol"));
-        assert.ok(!config.modelsByHarness.pi!.includes("gpt-6.1-sol"));
-        assert.ok(config.modelsByHarness.codex!.includes("gpt-6.1-sol"));
+        assert.ok(config.modelsByHarness.pi!.includes("codex/gpt-6.2-sol"));
+        assert.ok(!config.modelsByHarness.pi!.includes("gpt-6.2-sol"));
+        assert.ok(config.modelsByHarness.codex!.includes("gpt-6.2-sol"));
         assert.deepEqual(config.modelsByHarness.claude, []);
       }
       assert.ok(config.modelsByHarness[config.effective.harnessId]!.includes(config.effective.modelId));
@@ -123,13 +123,13 @@ test("personal picker keeps org restrictions and shared-scope caller isolation",
       { groupId: "room", principalId: "U1" },
       { groupId: "room", principalId: "U2" },
     ]);
-    assert.ok((await s.get("U1", "group:room")).modelsByHarness.pi!.includes("gpt-6-astra"));
-    assert.ok(!(await s.get("U2", "group:room")).modelsByHarness.pi!.includes("gpt-6-astra"));
-    await s.built.config.setRuntimeSelectionLatest("personal:U1", { harnessId: "pi", modelId: "gpt-6-astra" });
-    s.built.config.setWebuiModels("org:default-org", ["gpt-6.1-sol"]);
+    assert.ok((await s.get("U1", "group:room")).modelsByHarness.pi!.includes("gpt-6.3-astra"));
+    assert.ok(!(await s.get("U2", "group:room")).modelsByHarness.pi!.includes("gpt-6.3-astra"));
+    await s.built.config.setRuntimeSelectionLatest("personal:U1", { harnessId: "pi", modelId: "gpt-6.3-astra" });
+    s.built.config.setWebuiModels("org:default-org", ["gpt-6.2-sol"]);
     await s.built.config.flushScope("org:default-org");
-    assert.ok(!(await s.get()).modelsByHarness.pi!.includes("gpt-6-astra"));
-    assert.equal((await s.put({ harnessId: "pi", modelId: "gpt-6-astra" })).status, 400);
+    assert.ok(!(await s.get()).modelsByHarness.pi!.includes("gpt-6.3-astra"));
+    assert.equal((await s.put({ harnessId: "pi", modelId: "gpt-6.3-astra" })).status, 400);
     const refused = await s.built.app.turn({
       surface: "web",
       actor: { externalId: "U1" },
@@ -138,12 +138,12 @@ test("personal picker keeps org restrictions and shared-scope caller isolation",
       liveActor: true,
       async: true,
       harness: "pi",
-      model: "gpt-6-astra",
+      model: "gpt-6.3-astra",
     });
     assert.equal(refused.status, "refused");
     s.built.config.setWebuiModels("org:default-org", []);
     await s.built.config.flushScope("org:default-org");
-    assert.ok((await s.get()).modelsByHarness.pi!.includes("gpt-6-astra"));
+    assert.ok((await s.get()).modelsByHarness.pi!.includes("gpt-6.3-astra"));
   } finally {
     await s.close();
   }

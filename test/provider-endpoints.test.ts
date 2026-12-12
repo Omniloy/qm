@@ -1,6 +1,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  modelGatewayRequest,
   parseProviderBaseUrl,
   providerBaseUrl,
   providerBaseUrlsFromEnv,
@@ -47,7 +48,7 @@ test("resolveModel routes a built-in model through the override", () => {
   assert.equal(resolveModel("claude-opus-4-8")?.baseUrl, "https://api.anthropic.com");
   setProviderBaseUrls({ anthropic: "https://gw.example.com" });
   assert.equal(resolveModel("claude-opus-4-8")?.baseUrl, "https://gw.example.com");
-  assert.equal(resolveModel("gpt-6.1-sol")?.baseUrl, "https://api.openai.com/v1");
+  assert.equal(resolveModel("gpt-6.2-sol")?.baseUrl, "https://api.openai.com/v1");
 });
 
 test("a cloned model follows its template's override", () => {
@@ -120,3 +121,35 @@ test("loadConfig accepts a complete model gateway and rejects partial or malform
     /invalid MODEL_GATEWAY_MODELS/,
   );
 });
+
+for (const [retired, successor] of [
+  ["gpt-6.1-sol", "gpt-6.2-sol"],
+  ["gpt-6-astra", "gpt-6.3-astra"],
+  ["gpt-6.2-astra", "gpt-6.3-astra"],
+] as const) {
+  test(`gateway aliases keep routing when ${retired} is upgraded`, () => {
+    const env = {
+      ...BASE_ENV,
+      PI_MODEL: retired,
+      MODEL_GATEWAY_URL: "https://gateway.example/v1",
+      MODEL_GATEWAY_API_KEY: "gateway-test-key",
+      MODEL_GATEWAY_API_KEY_HEADER: "api-key",
+      MODEL_GATEWAY_MODELS: retired + "=deployment-custom",
+    };
+    const config = loadConfig(env);
+    assert.equal(config.modelId, successor);
+    assert.deepEqual(config.modelGateway?.models, { [successor]: "deployment-custom" });
+    const request = modelGatewayRequest(config.modelGateway, resolveModel(config.modelId!)!);
+    assert.equal(request?.target, "deployment-custom");
+    assert.equal(request?.model.baseUrl, "https://gateway.example/v1");
+    assert.equal(request?.apiKey, "gateway-test-key");
+    assert.throws(
+      () =>
+        loadConfig({
+          ...env,
+          MODEL_GATEWAY_MODELS: retired + "=deployment-custom," + successor + "=other",
+        }),
+      /duplicate MODEL_GATEWAY_MODELS source/,
+    );
+  });
+}

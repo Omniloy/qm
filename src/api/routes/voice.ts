@@ -56,14 +56,9 @@ function voicePrincipal(ctx: ApiCtx, asserted: unknown): string | null {
   return null;
 }
 
-async function voiceEnabled(ctx: ApiCtx, principalId: string): Promise<boolean> {
-  return (await ctx.deps.featureFlags?.enabled("voice_assistant", scopeId("personal", principalId))) === true;
-}
-
 async function access(ctx: ApiCtx): Promise<void> {
   const principalId = voicePrincipal(ctx, ctx.url.searchParams.get("principalId"));
   if (!principalId) return;
-  if (!(await voiceEnabled(ctx, principalId))) return sendJson(ctx.res, 200, { enabled: false });
   const stored = await ctx.deps.config?.getVoiceConfigDurable(orgScope(ctx.deps));
   sendJson(ctx.res, 200, { enabled: true, config: resolveVoiceOrgConfig(stored) });
 }
@@ -71,7 +66,6 @@ async function access(ctx: ApiCtx): Promise<void> {
 async function transcript(ctx: ApiCtx): Promise<void> {
   const principalId = voicePrincipal(ctx, ctx.url.searchParams.get("principalId"));
   if (!principalId) return;
-  if (!(await voiceEnabled(ctx, principalId))) return sendJson(ctx.res, 403, { error: "feature_disabled" });
   const entries = (await ctx.deps.voiceTranscripts?.get(principalId))?.entries ?? [];
   sendJson(ctx.res, 200, { entries });
 }
@@ -94,7 +88,6 @@ function parseTranscriptNotes(value: unknown): VoiceTranscriptNote[] | null {
 async function appendTranscript(ctx: ApiCtx): Promise<void> {
   const principalId = voicePrincipal(ctx, isObj(ctx.body) ? ctx.body.principalId : undefined);
   if (!principalId) return;
-  if (!(await voiceEnabled(ctx, principalId))) return sendJson(ctx.res, 403, { error: "feature_disabled" });
   const notes = parseTranscriptNotes(isObj(ctx.body) ? ctx.body.entries : undefined);
   if (!notes) return sendJson(ctx.res, 400, { error: "invalid_request" });
   const store = ctx.deps.voiceTranscripts;
@@ -108,7 +101,6 @@ async function updateActivity(ctx: ApiCtx): Promise<void> {
   const body = isObj(ctx.body) ? ctx.body : {};
   const principalId = voicePrincipal(ctx, body.principalId);
   if (!principalId) return;
-  if (!(await voiceEnabled(ctx, principalId))) return sendJson(ctx.res, 403, { error: "feature_disabled" });
   const entryId = typeof body.entryId === "string" ? body.entryId : "";
   const activity = parseVoiceActivity(body.activity);
   if (!entryId || !activity) return sendJson(ctx.res, 400, { error: "invalid_request" });
@@ -233,7 +225,6 @@ async function reply(ctx: ApiCtx): Promise<void> {
   const { deps, res, req } = ctx;
   const principalId = voicePrincipal(ctx, isObj(ctx.body) ? ctx.body.principalId : undefined);
   if (!principalId) return;
-  if (!(await voiceEnabled(ctx, principalId))) return sendJson(res, 403, { error: "feature_disabled" });
   const request = parseVoiceReplyRequest(ctx.body);
   if (!request) return sendJson(res, 400, { error: "invalid_request" });
   const stream = deps.streamVoiceReply;

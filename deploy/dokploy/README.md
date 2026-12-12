@@ -642,7 +642,7 @@ this probe before assuming that has changed:
 ```bash
 docker exec qm-omniloy-core node -e 'fetch("http://codex-proxy:8317/v1/responses",{method:"POST",
   headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.K},
-  body:JSON.stringify({model:"gpt-6.1-sol",input:"hi",service_tier:"fast"})})
+  body:JSON.stringify({model:"gpt-6.2-sol",input:"hi",service_tier:"fast"})})
   .then(r=>r.json()).then(j=>console.log(j.service_tier))'
 ```
 

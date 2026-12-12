@@ -543,7 +543,7 @@ test("the ambient judge model is independent of the detect model (PI_JUDGE_MODEL
 
 test("an OpenAI-only deployment judges with an OpenAI auxiliary model, not Haiku", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "ap-surfcache-"));
-  const built = buildApp(testConfig({ dataDir, modelId: "gpt-6.1-sol", openaiApiKey: "sk-openai-test" }));
+  const built = buildApp(testConfig({ dataDir, modelId: "gpt-6.2-sol", openaiApiKey: "sk-openai-test" }));
   built.runtime.start();
   try {
     const container = "C-openai-judge";
@@ -561,7 +561,7 @@ test("an OpenAI-only deployment judges with an OpenAI auxiliary model, not Haiku
 test("an admin-set org base model drives the auxiliary, not just the PI_MODEL env", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "ap-surfcache-"));
   const built = buildApp(testConfig({ dataDir, openaiApiKey: "sk-openai-test" }));
-  built.config.setBaseModel("org:default-org", "gpt-6.1-sol");
+  built.config.setBaseModel("org:default-org", "gpt-6.2-sol");
   built.runtime.start();
   try {
     const container = "C-admin-base";

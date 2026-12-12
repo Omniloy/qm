@@ -117,7 +117,7 @@ test("gateway choices display model names and brands without changing serving id
   const cases = [
     ["anthropic/claude-sonnet-5", "Sonnet 5", "anthropic", "Anthropic"],
     ["anthropic/claude-fable-5-1", "Fable 5.1", "anthropic", "Anthropic"],
-    ["openai/gpt-6-astra", "GPT-6 Astra", "openai", "OpenAI"],
+    ["openai/gpt-6.3-astra", "GPT-6.3 Astra", "openai", "OpenAI"],
     ["openai/gpt-5.6-terra", "GPT-5.6 Terra", "openai", "OpenAI"],
     ["openai/gpt-5.6-1", "GPT-5.6 1", "openai", "OpenAI"],
     ["gemini/gemini-3.8-flash", "Gemini 3.8 Flash", "google", "Google"],

@@ -185,13 +185,13 @@ test("piHarnessConfigOptions leaves controlTools off unless a self-API (signing 
 
 test("piHarnessConfigOptions carries the deployment provider into Pi auxiliary model selection", () => {
   const opts = piHarnessConfigOptions(testConfig({ modelProvider: "openai", openaiApiKey: "sk-openai-test" }));
-  assert.equal(opts.defaultModelId, "gpt-6.1-sol");
+  assert.equal(opts.defaultModelId, "gpt-6.2-sol");
   assert.equal(auxiliaryModelFor(opts.defaultModelId!), "gpt-6-luna");
 });
 
 test("Pi title generation returns no title without an auxiliary-model credential", async () => {
   const harness = createPiHarness({
-    defaultModelId: "gpt-6.1-sol",
+    defaultModelId: "gpt-6.2-sol",
     resolveProviderKeys: async () => ({}),
   });
   assert.equal(await harness.models.generateTitle!("User:\nPrioritize the public qm issues"), undefined);
@@ -951,11 +951,11 @@ test("Pi judge uses supported reasoning effort when configured with Astra", asyn
     return new Response(JSON.stringify({ error: { message: "offline judge test" } }), { status: 400 });
   }) as typeof fetch;
   const harness = createPiHarness({
-    judgeModelId: "gpt-6-astra",
+    judgeModelId: "gpt-6.3-astra",
     resolveProviderKeys: async () => ({ openai: "sk-offline-test-key" }),
   });
   await assert.rejects(harness.models.judge!("Judge the answer.", "answer"), /offline judge test/);
   assert.ok(request);
-  assert.equal(request.model, "gpt-6-astra");
+  assert.equal(request.model, "gpt-6.3-astra");
   assert.equal(request.reasoning?.effort, "low");
 });

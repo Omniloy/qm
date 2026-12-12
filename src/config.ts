@@ -1110,7 +1110,7 @@ function modelGatewayFromEnv(env: NodeJS.ProcessEnv): ModelGatewayTransportConfi
   const models: Record<string, string> = {};
   for (const mapping of env.MODEL_GATEWAY_MODELS?.trim() ? env.MODEL_GATEWAY_MODELS.split(",") : []) {
     const separator = mapping.indexOf("=");
-    const source = mapping.slice(0, separator).trim();
+    const source = canonicalModelId(mapping.slice(0, separator).trim());
     const target = mapping.slice(separator + 1).trim();
     if (separator < 1 || !source || !target) throw new Error(`invalid MODEL_GATEWAY_MODELS mapping: ${mapping}`);
     if (models[source]) throw new Error(`duplicate MODEL_GATEWAY_MODELS source: ${source}`);

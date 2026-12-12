@@ -4,14 +4,14 @@ import { metadata } from "./model-metadata.ts";
 export const inboxRuntime = {
   scopeId: "personal:taylor@example.com",
   modelCatalog: {
-    "gpt-6.1-sol": metadata("gpt-6.1-sol", "GPT-6.1 Sol"),
-    "gpt-6-astra": metadata("gpt-6-astra", "GPT-6 Astra"),
+    "gpt-6.2-sol": metadata("gpt-6.2-sol", "GPT-6.2 Sol"),
+    "gpt-6.3-astra": metadata("gpt-6.3-astra", "GPT-6.3 Astra"),
   },
   approvedHarnesses: ["pi"],
-  modelsByHarness: { pi: ["gpt-6.1-sol", "gpt-6-astra"] },
-  orgDefault: { harnessId: "pi", modelId: "gpt-6.1-sol", revision: 0 },
-  effective: { harnessId: "pi", modelId: "gpt-6.1-sol", effortLevel: "medium", fastMode: false },
-  fastModeModelIds: ["gpt-6.1-sol", "gpt-6-astra"],
+  modelsByHarness: { pi: ["gpt-6.2-sol", "gpt-6.3-astra"] },
+  orgDefault: { harnessId: "pi", modelId: "gpt-6.2-sol", revision: 0 },
+  effective: { harnessId: "pi", modelId: "gpt-6.2-sol", effortLevel: "medium", fastMode: false },
+  fastModeModelIds: ["gpt-6.2-sol", "gpt-6.3-astra"],
   scopeOverride: null,
 };
 

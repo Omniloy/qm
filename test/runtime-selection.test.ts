@@ -106,7 +106,7 @@ test("runtime resolution falls back to the first approved harness when deploymen
   config.setApprovedHarnesses(["codex"]);
   assert.deepEqual(resolveRuntimeChoice(config, ORG, PERSONAL, { harnessId: "pi", modelId: "claude-opus-4-8" }), {
     harnessId: "codex",
-    modelId: "gpt-6.1-sol",
+    modelId: "gpt-6.2-sol",
   });
 });
 
@@ -143,7 +143,7 @@ test("every write that changes a scope's served model notifies listeners", async
 
   config.setRuntimeSelection(ORG, { harnessId: "pi", modelId: "claude-opus-4-8" });
   await config.setRuntimeSelectionLatest(PERSONAL, { harnessId: "codex", modelId: "gpt-5.5" });
-  config.setBaseModel(PERSONAL, "gpt-6.1-sol");
+  config.setBaseModel(PERSONAL, "gpt-6.2-sol");
   await config.setRuntimeSelectionLatest(PERSONAL, null);
   config.acknowledgeRuntimeSelection(PERSONAL);
   assert.deepEqual(seen, [ORG, PERSONAL, PERSONAL, PERSONAL]);
@@ -208,13 +208,13 @@ test("explicit runtime validation rejects a revoked scoped model and unsupported
   const config = createMemoryConfigStore("default-org");
   config.setApprovedHarnesses(["pi"]);
   config.setRuntimeSelection(ORG, { harnessId: "pi", modelId: "claude-sonnet-5-5" });
-  config.setRuntimeSelection(PERSONAL, { harnessId: "pi", modelId: "gpt-6-astra" });
+  config.setRuntimeSelection(PERSONAL, { harnessId: "pi", modelId: "gpt-6.3-astra" });
   config.setWebuiModels(ORG, ["claude-sonnet-5-5"]);
   await config.flushScope(ORG);
   await config.flushScope(PERSONAL);
   const ctx = { deps: { config, harnessId: "pi" } };
   assert.match(
-    (await availableRuntimeError(ctx, PERSONAL, { harnessId: "pi", modelId: "gpt-6-astra" }))!,
+    (await availableRuntimeError(ctx, PERSONAL, { harnessId: "pi", modelId: "gpt-6.3-astra" }))!,
     /no longer available/,
   );
   assert.equal(

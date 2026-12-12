@@ -380,12 +380,12 @@ test("surface-config filters persisted model choices to the active native harnes
   const srv = start("codex");
   try {
     srv.built.config.setBaseModel("org:default-org", "claude-opus-4-8");
-    srv.built.config.setWebuiModels("org:default-org", ["claude-opus-4-8", "gpt-6.1-sol"]);
+    srv.built.config.setWebuiModels("org:default-org", ["claude-opus-4-8", "gpt-6.2-sol"]);
     const response = await fetch(`${srv.base}/v1/surface-config`);
     const config = (await response.json()) as { harnessId: string; baseModel: string; webuiModels: string[] };
     assert.equal(config.harnessId, "codex");
-    assert.equal(config.baseModel, "gpt-6.1-sol");
-    assert.deepEqual(config.webuiModels, ["gpt-6.1-sol"]);
+    assert.equal(config.baseModel, "gpt-6.2-sol");
+    assert.deepEqual(config.webuiModels, ["gpt-6.2-sol"]);
   } finally {
     await srv.close();
   }

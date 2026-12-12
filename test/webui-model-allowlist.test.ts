@@ -189,11 +189,11 @@ test("the config reports the unfiltered default picker set, so a non-serviceable
       modelsByHarness: Record<string, Array<{ id: string }>>;
     };
     assert.ok(
-      data.webuiModelDefaults.includes("gpt-6.1-sol"),
+      data.webuiModelDefaults.includes("gpt-6.2-sol"),
       "the default set is provider-key-independent, so an OpenAI model stays in it under an Anthropic-only deployment",
     );
     assert.ok(
-      !data.modelsByHarness.codex!.some((m) => m.id === "gpt-6.1-sol"),
+      !data.modelsByHarness.codex!.some((m) => m.id === "gpt-6.2-sol"),
       "the filtered options do omit it, which is exactly why materializing from them would drop it",
     );
   } finally {

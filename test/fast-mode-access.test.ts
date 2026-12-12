@@ -140,7 +140,7 @@ test("turns billed to the person's own account keep fast mode despite the access
   const config = createMemoryConfigStore("default-org");
   const people = await directory();
   await config.setFastModeAccess(["carol@acme.com"]);
-  const fast: RuntimeChoice = { harnessId: "pi", modelId: "gpt-6-astra", effortLevel: "high", fastMode: true };
+  const fast: RuntimeChoice = { harnessId: "pi", modelId: "gpt-6.3-astra", effortLevel: "high", fastMode: true };
   const { calls, run } = capturingRouter(fast, (actorId) => fastModeAllowed(config, people, actorId));
   await run({ runtimeActorId: "dave@acme.com", providerKeys: { openai: "sk-own" } });
   await run({ runtimeActorId: "dave@acme.com", claudeOauthToken: "own-token" });
@@ -236,7 +236,7 @@ test("the picker keeps fast mode for models billed to a restricted person's own 
   const scope = "personal:dave@acme.com" as ScopeId;
   const personal = await userPickerRuntimeConfig(ctx, scope, "dave@acme.com");
   assert.equal("fastModeRestricted" in personal, false);
-  assert.ok(personal.fastModeModelIds.includes("gpt-6-astra"));
+  assert.ok(personal.fastModeModelIds.includes("gpt-6.3-astra"));
   assert.equal(personal.fastModeModelIds.includes("claude-opus-5-5"), false);
   const company = await userPickerRuntimeConfig(ctx, scope, "dave@acme.com", true);
   assert.equal((company as { fastModeRestricted?: boolean }).fastModeRestricted, true);

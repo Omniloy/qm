@@ -94,7 +94,7 @@ test("flushScope waits for classification and browser-provider writes before ret
 
 test("models are active until an administrator classifies them", () => {
   assert.equal(effectiveStatus("claude-opus-5-5", {}), "active");
-  assert.equal(effectiveStatus("gpt-6.1-sol", {}), "active");
+  assert.equal(effectiveStatus("gpt-6.2-sol", {}), "active");
 
   assert.equal(isHiddenStatus("hidden"), true);
   assert.equal(isHiddenStatus("deprecated"), true);

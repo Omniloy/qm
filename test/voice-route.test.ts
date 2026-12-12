@@ -39,9 +39,8 @@ interface Started {
   close: () => Promise<void>;
 }
 
-async function start(overrides: Partial<Omit<ServerDeps, "control">> = {}, enabled = true): Promise<Started> {
+async function start(overrides: Partial<Omit<ServerDeps, "control">> = {}): Promise<Started> {
   const built = buildApp(testConfig({ dataDir: mkdtempSync(join(tmpdir(), "voice-route-")) }));
-  if (enabled) await built.featureFlags.setEnabled("voice_assistant", "personal:U1", true, "admin");
   const stream =
     "streamVoiceReply" in overrides ? overrides.streamVoiceReply : createMockHarness().models.streamVoiceReply;
   const inputs: HarnessVoiceReplyInput[] = [];
@@ -113,13 +112,11 @@ function frames(text: string): Array<Record<string, unknown>> {
     .map((block) => JSON.parse(block.slice("data: ".length)) as Record<string, unknown>);
 }
 
-test("voice access follows the personal voice_assistant flag", async () => {
-  const srv = await start({}, false);
+test("voice access is available to every person without feature flags", async () => {
+  const srv = await start();
   try {
     const read = async (principalId: string) =>
       (await (await fetch(`${srv.base}/v1/voice/access?principalId=${principalId}`)).json()) as { enabled: boolean };
-    assert.deepEqual(await read("U1"), { enabled: false });
-    await srv.built.featureFlags.setEnabled("voice_assistant", "personal:U1", true, "admin");
     assert.deepEqual(await read("U1"), { enabled: true, config: DEFAULT_VOICE_ORG_CONFIG });
     srv.built.config.setVoiceConfig(orgScope(), {
       ...DEFAULT_VOICE_ORG_CONFIG,
@@ -130,19 +127,19 @@ test("voice access follows the personal voice_assistant flag", async () => {
       enabled: true,
       config: { ...DEFAULT_VOICE_ORG_CONFIG, ttsEngine: "supertonic-3", wakePhrase: "Hola Omni" },
     });
-    assert.deepEqual(await read("U2"), { enabled: false });
+    assert.equal((await read("U2")).enabled, true);
   } finally {
     await srv.close();
   }
 });
 
-test("a voice reply is refused while the flag is off for that person", async () => {
-  const srv = await start({}, false);
+test("a voice reply works without a feature flag store", async () => {
+  const srv = await start({ featureFlags: undefined });
   try {
     const res = await post(srv.base, userTurn("hola"));
-    assert.equal(res.status, 403);
-    assert.deepEqual(await res.json(), { error: "feature_disabled" });
-    assert.equal(srv.inputs.length, 0);
+    assert.equal(res.status, 200);
+    assert.equal(frames(await res.text()).at(-1)?.type, "done");
+    assert.equal(srv.inputs.length, 1);
   } finally {
     await srv.close();
   }
@@ -257,7 +254,7 @@ test("the voice model replaces the default and the default stays as the fallback
   } finally {
     await srv.close();
   }
-  const openai = await start({ baseModelDefault: "gpt-6.1-sol" });
+  const openai = await start({ baseModelDefault: "gpt-6.2-sol" });
   try {
     await (await post(openai.base, userTurn("hola"))).text();
     assert.deepEqual(
@@ -265,8 +262,8 @@ test("the voice model replaces the default and the default stays as the fallback
       [
         { modelId: "gpt-6.1-terra", reasoning: "none" },
         { modelId: "codex/gpt-6.1-terra", reasoning: "none" },
-        { modelId: "gpt-6.1-sol", reasoning: "lowest" },
-        { modelId: "codex/gpt-6.1-sol", reasoning: "lowest" },
+        { modelId: "gpt-6.2-sol", reasoning: "lowest" },
+        { modelId: "codex/gpt-6.2-sol", reasoning: "lowest" },
       ],
     );
   } finally {
@@ -596,10 +593,10 @@ test("a turn that only speaks writes its spoken text, and a silent delegating ho
   }
 });
 
-test("the transcript route is gated by the voice flag", async () => {
-  const srv = await start({}, false);
+test("the transcript route is available without enrollment", async () => {
+  const srv = await start();
   try {
-    assert.equal((await fetch(`${srv.base}/v1/voice/transcript?principalId=U1`)).status, 403);
+    assert.equal((await fetch(`${srv.base}/v1/voice/transcript?principalId=U1`)).status, 200);
   } finally {
     await srv.close();
   }
@@ -936,7 +933,7 @@ test("transcript notes from the client are appended for the signed-in person and
       Array(4).fill({ role: "user", text: "x" }),
     ])
       assert.equal((await append({ principalId: "U1", entries })).status, 400);
-    assert.equal((await append({ principalId: "U2", entries: [{ role: "user", text: "x" }] })).status, 403);
+    assert.equal((await append({ principalId: "U2", entries: [{ role: "user", text: "x" }] })).status, 200);
     assert.equal((await transcriptOf(srv.base)).length, 2);
   } finally {
     await srv.close();
@@ -1395,7 +1392,7 @@ test("activity merges into an existing assistant entry of the signed-in person, 
     assert.equal((await attach({ entryId: "missing", activity })).status, 404);
     assert.equal((await attach({ entryId: "old-answer", activity: [{ kind: "x" }] })).status, 400);
     assert.equal((await attach({ activity })).status, 400);
-    assert.equal((await attach({ principalId: "U2", entryId: "old-answer", activity })).status, 403);
+    assert.equal((await attach({ principalId: "U2", entryId: "old-answer", activity })).status, 404);
     assert.deepEqual(await transcriptOf(srv.base), [
       { id: "old-user", role: "user", text: "hola", at: 1 },
       { id: "old-answer", role: "assistant", text: "Hola.", at: 2, activity: merged },
