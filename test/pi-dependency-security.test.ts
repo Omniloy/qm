@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
-const piCodingAgentTarball =
-  "https://github.com/yc-software/pi/releases/download/qm-pi-coding-agent-0.82.0-security.3/earendil-works-pi-coding-agent-0.82.0-qm-security.3.tgz";
+const piCodingAgentTarball = "deploy/vendor/pi-coding-agent-0.82.0-qm-cross-spawn.tgz";
 
 function installedVersion(path: string): string {
   const manifestUrl = new URL(`../node_modules/${path}/package.json`, import.meta.url);
@@ -36,16 +36,19 @@ function lockedVersions(packages: Record<string, { version?: unknown }>, depende
 
 test("Pi and MCP security overrides are materialized by the root lockfile", () => {
   const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8")) as {
-    packages?: Record<string, { resolved?: unknown; version?: unknown; hasShrinkwrap?: unknown }>;
+    packages?: Record<string, { resolved?: unknown; integrity?: unknown; version?: unknown }>;
   };
   const packages = lock.packages ?? {};
   const pi = packages["node_modules/@earendil-works/pi-coding-agent"];
   const piManifest = new URL("../node_modules/@earendil-works/pi-coding-agent/package.json", import.meta.url);
   const minimatchManifest = createRequire(piManifest).resolve("minimatch/package.json");
 
-  assert.equal(pi?.resolved, piCodingAgentTarball);
+  assert.equal(pi?.resolved, `file:${piCodingAgentTarball}`);
+  const artifact = readFileSync(new URL(`../${piCodingAgentTarball}`, import.meta.url));
+  assert.equal(pi?.integrity, `sha512-${createHash("sha512").update(artifact).digest("base64")}`);
 
   assert.deepEqual(lockedVersions(packages, "brace-expansion").sort(), ["5.0.12", "5.0.9"]);
+  assert.deepEqual(lockedVersions(packages, "cross-spawn"), ["7.1.1"]);
   assert.deepEqual(lockedVersions(packages, "fast-uri").sort(), ["3.1.9", "4.2.3"]);
   assert.deepEqual(lockedVersions(packages, "hono"), ["4.13.14"]);
   assert.deepEqual(lockedVersions(packages, "protobufjs"), ["7.6.5"]);
@@ -53,6 +56,7 @@ test("Pi and MCP security overrides are materialized by the root lockfile", () =
   assert.deepEqual(lockedVersions(packages, "@hono/node-server"), ["2.1.5"]);
   assert.equal(dependencyVersion(minimatchManifest, "brace-expansion"), "5.0.9");
   assert.equal(dependencyVersion(piManifest, "undici"), "8.9.0");
+  assert.equal(dependencyVersion(piManifest, "cross-spawn"), "7.1.1");
   assert.equal(dependencyVersion(piManifest, "protobufjs"), "7.6.5");
   assert.equal(installedVersion("@hono/node-server"), "2.1.5");
   assert.match(
