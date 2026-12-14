@@ -173,6 +173,7 @@ async function portalSession(ctx: ApiCtx): Promise<void> {
     if (!boundedInt(b.leaseMs, 1000, 300_000)) return sendJson(res, 400, { error: "invalid_claim" });
     return sendJson(res, 200, await store.claim(sessionId, b.leaseMs));
   }
+  if (action === "/live") return sendJson(res, 200, { live: await store.live(sessionId) });
   if (action === "/settle") {
     if (typeof b.lease !== "string" || !b.lease || b.lease.length > 64)
       return sendJson(res, 400, { error: "invalid_lease" });
@@ -184,14 +185,14 @@ async function portalSession(ctx: ApiCtx): Promise<void> {
         refreshToken: b.refreshToken,
         expiresAtMs: b.expiresAtMs,
       });
-      return sendJson(res, 200, { settled, ...(!settled ? { active: await store.active(sessionId) } : {}) });
+      return sendJson(res, 200, { settled });
     }
     if (b.outcome === "revoked")
       return sendJson(res, 200, { settled: await store.settle(sessionId, b.lease, { kind: "revoked" }) });
     if (b.outcome !== "unavailable" || !boundedInt(b.retryAfterMs, 0, 900_000))
       return sendJson(res, 400, { error: "invalid_outcome" });
     const settled = await store.settle(sessionId, b.lease, { kind: "unavailable", retryAfterMs: b.retryAfterMs });
-    return sendJson(res, 200, { settled, ...(!settled ? { active: await store.active(sessionId) } : {}) });
+    return sendJson(res, 200, { settled });
   }
   return sendJson(res, 200, { refreshToken: await store.end(sessionId) });
 }
@@ -299,6 +300,7 @@ export const authBrokerRoutes: ReadonlyArray<Route<ApiCtx>> = [
   { method: "GET", path: "/v1/auth/broker/email-allowed", auth: "source", handle: emailAllowed },
   { method: "POST", path: "/v1/auth/portal-sessions", auth: "source", handle: portalSession },
   { method: "POST", path: "/v1/auth/portal-sessions/claim", auth: "source", handle: portalSession },
+  { method: "POST", path: "/v1/auth/portal-sessions/live", auth: "source", handle: portalSession },
   { method: "POST", path: "/v1/auth/portal-sessions/settle", auth: "source", handle: portalSession },
   { method: "POST", path: "/v1/auth/portal-sessions/end", auth: "source", handle: portalSession },
 ];

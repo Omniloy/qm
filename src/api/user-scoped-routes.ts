@@ -165,6 +165,7 @@ const SYSTEM: Rule[] = [
   pat("POST", "/v1/auth/broker/sessions/use"),
   pat("POST", "/v1/auth/portal-sessions"),
   pat("POST", "/v1/auth/portal-sessions/claim"),
+  pat("POST", "/v1/auth/portal-sessions/live"),
   pat("POST", "/v1/auth/portal-sessions/settle"),
   pat("POST", "/v1/auth/portal-sessions/end"),
   pat("PUT", "/v1/deployment-layer"),

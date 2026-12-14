@@ -24,6 +24,7 @@ export interface PortalSessionStore {
   start(sessionId: string, grant: PortalSessionGrant): Promise<void>;
   claim(sessionId: string, leaseMs: number): Promise<PortalSessionClaim>;
   settle(sessionId: string, lease: string, outcome: PortalSessionOutcome): Promise<boolean>;
+  live(sessionId: string): Promise<boolean>;
   active(sessionId: string): Promise<boolean>;
   end(sessionId: string): Promise<string | null>;
 }
@@ -80,6 +81,9 @@ export function createMemoryPortalSessions(now: () => number = Date.now): Portal
       record.checkedAtMs = now();
       delete record.retryAtMs;
       return true;
+    },
+    async live(sessionId) {
+      return !!live(sessionId);
     },
     async active(sessionId) {
       const record = live(sessionId);
@@ -188,6 +192,12 @@ export function createPostgresPortalSessions(connectionString: string, key: Secr
         [...params, encryptSecret(outcome.refreshToken, key), outcome.expiresAtMs],
       );
       return rotated.rowCount === 1;
+    },
+    async live(sessionId) {
+      const result = await pg.query("SELECT 1 FROM portal_sessions WHERE session_hash = $1 AND expires_at > now()", [
+        keyOf(sessionId),
+      ]);
+      return result.rows.length === 1;
     },
     async active(sessionId) {
       const result = await pg.query(

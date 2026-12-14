@@ -82,7 +82,7 @@ function claim(body: Record<string, unknown>) {
 
 function settle(body: Record<string, unknown>) {
   const record = records.get(String(body.sessionId));
-  if (!record || record.lease !== body.lease) return { settled: false, active: !!record };
+  if (!record || record.lease !== body.lease) return { settled: false };
   delete record.lease;
   delete record.leaseUntilMs;
   if (body.outcome === "revoked") records.delete(String(body.sessionId));
@@ -167,6 +167,7 @@ const upstream = createServer((req, res) => {
         return send(200, settle(body));
       }
       const record = records.get(String(body.sessionId));
+      if (action === "/live") return send(200, { live: !!record && record.expiresAtMs > Date.now() });
       records.delete(String(body.sessionId));
       return send(200, { refreshToken: record?.refreshToken ?? null });
     }
@@ -486,7 +487,7 @@ test("storing the rotated token is retried when core briefly fails", async () =>
   assert.equal(refreshesSent.filter((token) => token === old).length, 1);
 });
 
-for (const status of [200, 429]) {
+for (const status of [200, 429, 502]) {
   test(`sign-out during refresh (HTTP ${status}) cannot restore the session`, async () => {
     const { sid } = seeded();
     const account = "ana.garcia@laberit.com";

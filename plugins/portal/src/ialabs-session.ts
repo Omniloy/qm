@@ -74,19 +74,21 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
     return (await r.json()) as T;
   }
 
-  async function settle(
-    sid: string,
-    lease: string,
-    outcome: Record<string, unknown>,
-  ): Promise<{ settled: boolean; active?: boolean }> {
+  async function settle(sid: string, lease: string, outcome: Record<string, unknown>): Promise<boolean> {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await core<{ settled: boolean; active?: boolean }>("/settle", { sessionId: sid, lease, ...outcome });
+        return (await core<{ settled: boolean }>("/settle", { sessionId: sid, lease, ...outcome })).settled;
       } catch (error) {
         if (!(error instanceof CoreUnavailableError) || attempt >= SETTLE_ATTEMPTS) throw error;
         await new Promise((resolve) => setTimeout(resolve, settleRetryMs * attempt));
       }
     }
+  }
+
+  async function sessionIsLive(sid: string): Promise<boolean> {
+    const { live } = await core<{ live: boolean }>("/live", { sessionId: sid });
+    if (typeof live !== "boolean") throw new CoreUnavailableError("core portal-session liveness unavailable");
+    return live;
   }
 
   async function revokeGrant(refreshToken: string): Promise<void> {
@@ -111,9 +113,10 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
       if (error instanceof IalabsUnavailableError) {
         console.warn(`[portal] ialabs refresh deferred: ${error.message}`);
         const updated = await settle(sid, claim.lease, { outcome: "unavailable", retryAfterMs: error.retryAfterMs });
-        return updated.settled || updated.active ? previous : null;
+        return updated || (await sessionIsLive(sid)) ? previous : null;
       }
       console.warn(`[portal] ialabs refresh outcome unknown, holding the lease: ${errMessage(error)}`);
+      if (!(await sessionIsLive(sid))) return null;
       verified.set(sid, previous, { ttl: leaseMs });
       return previous;
     }
@@ -128,21 +131,26 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
       console.warn(`[portal] ialabs refreshed token not verified yet: ${errMessage(error)}`);
     }
     const known = { principal: claim.principal, expiresAtMs: tokens.refreshExpiresAtMs };
+    let updated: boolean;
     try {
-      const updated = await settle(sid, claim.lease, {
+      updated = await settle(sid, claim.lease, {
         outcome: "rotated",
         refreshToken: tokens.refreshToken,
         expiresAtMs: tokens.refreshExpiresAtMs,
       });
-      if (!updated.settled) {
-        if (updated.active) return previous;
+    } catch (error) {
+      console.error(`[portal] could not store the rotated ialabs token: ${errMessage(error)}`);
+      if (!(await sessionIsLive(sid))) {
         await revokeGrant(tokens.refreshToken);
         return null;
       }
-    } catch (error) {
-      console.error(`[portal] could not store the rotated ialabs token: ${errMessage(error)}`);
-      verified.set(sid, known, { ttl: leaseMs });
-      return known;
+      verified.set(sid, previous, { ttl: leaseMs });
+      return previous;
+    }
+    if (!updated) {
+      if (await sessionIsLive(sid)) return previous;
+      await revokeGrant(tokens.refreshToken);
+      return null;
     }
     verified.set(sid, known);
     return known;
@@ -168,7 +176,7 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
   }
 
   const judged = (known: Known | null, sub: string, page: boolean, authenticatedAtMs: number): IalabsSessionState => {
-    if (!known || known.principal !== sub) return "gone";
+    if (!known || known.principal !== sub || known.expiresAtMs <= Date.now()) return "gone";
     const window = Math.min(opts.reauthBeforeMs, Math.max(0, (known.expiresAtMs - authenticatedAtMs) / 2));
     return page && Date.now() >= known.expiresAtMs - window ? "reauth" : "ok";
   };

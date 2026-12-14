@@ -76,11 +76,13 @@ test("memory portal sessions are active only while recently checked and before t
   assert.equal(await store.active(SID), true);
   now += 2_000;
   assert.equal(await store.active(SID), false);
+  assert.equal(await store.live(SID), true);
   assert.equal(await store.end(SID), "rt-1");
   assert.equal(await store.end(SID), null);
   await store.start(SID, grant(now, "rt-1", 1000));
   now += 1000;
   assert.equal(await store.active(SID), false);
+  assert.equal(await store.live(SID), false);
   assert.equal((await store.claim(SID, 30_000)).state, "missing");
   assert.equal(await store.end(SID), null);
 });
@@ -132,6 +134,7 @@ test("portal-session routes need a signed caller and validate their input", asyn
   const srv = start();
   t.after(() => srv.close());
   assert.equal((await call(srv.base, "", body(), false)).status, 401);
+  assert.equal((await call(srv.base, "/live", { sessionId: SID }, false)).status, 401);
   assert.equal((await call(srv.base, "", { ...body(), sessionId: "short" })).status, 400);
   assert.equal((await call(srv.base, "", { ...body(), expiresAtMs: Date.now() - 1 })).status, 400);
   assert.equal((await call(srv.base, "", { ...body(), refreshToken: "" })).status, 400);
@@ -146,6 +149,7 @@ test("portal-session routes start, claim, settle, and end a session", async (t) 
   const srv = start({ ...createMemoryPortalSessions(() => now), durable: true });
   t.after(() => srv.close());
   assert.deepEqual((await call(srv.base, "", body())).json, { ok: true });
+  assert.deepEqual((await call(srv.base, "/live", { sessionId: SID })).json, { live: true });
   assert.equal((await call(srv.base, "/claim", { sessionId: SID, leaseMs: 30_000 })).json.state, "current");
   now += 61_000;
   const claimed = await call(srv.base, "/claim", { sessionId: SID, leaseMs: 30_000 });
@@ -164,5 +168,6 @@ test("portal-session routes start, claim, settle, and end a session", async (t) 
   });
   assert.deepEqual(settled.json, { settled: true });
   assert.deepEqual((await call(srv.base, "/end", { sessionId: SID })).json, { refreshToken: "rt-2" });
+  assert.deepEqual((await call(srv.base, "/live", { sessionId: SID })).json, { live: false });
   assert.equal((await call(srv.base, "/claim", { sessionId: SID, leaseMs: 30_000 })).json.state, "missing");
 });
