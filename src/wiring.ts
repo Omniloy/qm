@@ -3222,7 +3222,7 @@ export function buildApp(
     browserProviders,
     browserRelay,
     userModelCredentials,
-    orgServesModel,
+    orgServesModel: (harnessId, modelId) => orgServesModel(harnessId, orgFallbackModel(harnessId, modelId)),
     modelRegistry,
     modelVerifier,
     refreshModels,

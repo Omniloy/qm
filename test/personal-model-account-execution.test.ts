@@ -550,12 +550,11 @@ for (const outcome of ["disabled", "unavailable", "switched", "failed", "retried
   test(`a personal Codex usage limit survives a ${outcome} company fallback`, async () => {
     turns.length = 0;
     personalRejection = "Codex error: The usage limit has been reached. Try again in ~15 min.";
-    companyRejection =
-      outcome === "failed"
-        ? new NonRetryableTurnError('OpenAI API error (429): {"code":"model_cooldown"}')
-        : outcome === "retried"
-          ? new Error("OpenAI API error (503): service temporarily unavailable")
-          : null;
+    if (outcome === "failed")
+      companyRejection = new NonRetryableTurnError(
+        'OpenAI API error (429): {"code":"model_cooldown","reset_seconds":120}',
+      );
+    if (outcome === "retried") companyRejection = new Error("OpenAI API error (503): service temporarily unavailable");
     const proxyConfigured = outcome !== "unavailable";
     const built = buildApp(
       testConfig({
