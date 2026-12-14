@@ -2227,6 +2227,17 @@ test("the held status line speaks English too", () => {
   assert.equal(t.view().work?.text, "Held by security: Search Gmail");
 });
 
+test("the current voice turn takes precedence over a background security hold", () => {
+  const t = setup();
+  t.ready();
+  t.background.push({ taskRef: "web:u:voice:2", title: "Buscar en Gmail", state: "held" });
+  t.controller.tasksChanged();
+  assert.equal(t.view().work?.taskRef, "web:u:voice:2");
+  t.controller.type("hola");
+  assert.equal(t.view().work?.taskRef, null);
+  assert.doesNotMatch(t.view().work?.text ?? "", /Retenido por seguridad/);
+});
+
 test("an announcement with a written note is spoken and also written to the voice chat", () => {
   const t = setup();
   t.ready();

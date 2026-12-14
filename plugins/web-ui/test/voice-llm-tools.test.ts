@@ -341,7 +341,32 @@ test("a hold inside a subagent shows under its root task and is released from th
   const asked = await runVoiceTool({ id: "c", name: "approve_task", args: { taskRef: "web:ana:voice:r" } }, d);
   await asked.confirm!.execute();
   assert.deepEqual(log, ["approval:hold-1:true"]);
-  assert.ok(seen.every((id) => id === child.id));
+  assert.deepEqual(seen, [child.id, root.id, child.id, child.id]);
+});
+
+test("voice preserves the root approval and never picks between multiple held children", async () => {
+  const root = session("web:ana:voice:r");
+  const old = session("agent:main:subagent:old", { parentSessionId: root.id, awaitingInput: true, securityHeld: true });
+  const fresh = session("agent:main:subagent:new", {
+    parentSessionId: root.id,
+    title: "New hold",
+    awaitingInput: true,
+    securityHeld: true,
+  });
+  let rootPending: PendingApproval[] = [{ requestId: "root-approval", command: "send mail" }];
+  const { deps: d, log } = deps([root, old, fresh], {
+    approvals: async (id) => (id === root.id ? rootPending : [{ ...holdApproval(), requestId: id }]),
+  });
+  const approve = (taskRef: string) => runVoiceTool({ id: "c", name: "approve_task", args: { taskRef } }, d);
+  await (await approve(root.threadRef)).confirm!.execute();
+  rootPending = [];
+  const ambiguous = await approve(root.threadRef);
+  assert.match(ambiguous.content, /multiple_held_subtasks_open_task/);
+  assert.equal(ambiguous.confirm, undefined);
+  const exact = await approve(fresh.threadRef);
+  assert.equal(exact.confirm?.title, "New hold");
+  await exact.confirm!.execute();
+  assert.deepEqual(log, ["approval:root-approval:true", `approval:${fresh.id}:true`]);
 });
 
 test("tool failures come back as errors the model can read", async () => {

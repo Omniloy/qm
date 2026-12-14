@@ -68,21 +68,26 @@ const STATE_LABELS: Record<VoiceLanguage, Record<ReviewedKind, string>> = {
   en: { done: "finished", failed: "could not be finished", approval: "awaiting approval" },
 };
 
-export function fallbackAnnouncement(kind: AnnouncementKind, task: string, language: VoiceLanguage): string {
+export function fallbackAnnouncement(
+  kind: AnnouncementKind,
+  task: string,
+  language: VoiceLanguage,
+  subtask = false,
+): string {
   const title = withoutClosingPunctuation(task);
   if (language === "en") {
     if (kind === "held")
-      return `The task “${title}” is paused: the security screen held back a result. Open it to decide, or tell me to continue.`;
+      return `The task “${title}” is paused: the security screen held back a result. ${subtask ? "Open the subtask to decide." : "Open it to decide, or tell me to continue."}`;
     if (kind === "approval") return `${title} needs your approval.`;
     return kind === "failed" ? `Could not finish: ${title}.` : `Done: ${title}.`;
   }
   if (kind === "held")
-    return `La tarea «${title}» está en pausa: el control de seguridad retuvo un resultado. Ábrela para decidir, o dime que continúe.`;
+    return `La tarea «${title}» está en pausa: el control de seguridad retuvo un resultado. ${subtask ? "Abre la subtarea para decidir." : "Ábrela para decidir, o dime que continúe."}`;
   if (kind === "approval") return `${title} necesita tu aprobación.`;
   return kind === "failed" ? `No se pudo terminar: ${title}.` : `Listo: ${title}.`;
 }
 
-function heldNote(task: string, hold: HeldOutput | null, language: VoiceLanguage): string {
+function heldNote(task: string, hold: HeldOutput | null, language: VoiceLanguage, subtask: boolean): string {
   const title = withoutClosingPunctuation(task);
   if (language === "en")
     return [
@@ -90,14 +95,18 @@ function heldNote(task: string, hold: HeldOutput | null, language: VoiceLanguage
       hold
         ? `The security screen held back ${hold.source} (${hold.category}).`
         : "The security screen held back a result.",
-      "Open the task to decide, or tell me to continue or to keep it blocked.",
+      subtask
+        ? "Open the subtask to decide."
+        : "Open the task to decide, or tell me to continue or to keep it blocked.",
     ].join("\n\n");
   return [
     `**Retenido por seguridad:** ${title}`,
     hold
       ? `El control de seguridad retuvo un resultado (${hold.category}).`
       : "El control de seguridad retuvo un resultado.",
-    "Abre la tarea para decidir, o dime que continúe o que lo mantenga bloqueado.",
+    subtask
+      ? "Abre la subtarea para decidir."
+      : "Abre la tarea para decidir, o dime que continúe o que lo mantenga bloqueado.",
   ].join("\n\n");
 }
 
@@ -132,8 +141,10 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
   const states = new Map<string, TaskState>();
   const inFlight = new Map<string, object>();
   const followUps = new Map<string, number>();
+  const knownHolds = new Set<string>();
   const controller = new AbortController();
   let chain: Promise<void> = Promise.resolve();
+  let started = false;
   let disposed = false;
 
   const announce = async (
@@ -146,29 +157,37 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
     const session = sessions.find((s) => s.threadRef === threadRef || (sessionId && s.id === sessionId));
     const id = sessionId ?? session?.id;
     if (!id || disposed) return;
-    const tail = await deps.tail(id).catch((): TaskTail => ({ title: null, reply: "", failed: false }));
-    const title = deps.title?.(threadRef)?.trim() || tail.title?.trim() || (session ? taskTitle(session) : "");
     const language = deps.language();
-    const below = heldSubagents(sessions).get(id);
     const pending =
-      next === "awaiting_approval" || next === "held" || below
-        ? await deps.pendingApproval(below?.id ?? id).catch(() => undefined)
+      next === "awaiting_approval" || next === "held"
+        ? await deps.pendingApproval(id).catch(() => undefined)
         : undefined;
-    const hold = heldOutput(pending, language);
-    if (next === "held" || below || hold) {
+    const ownHold = heldOutput(pending, language);
+    const directHold = next === "held" || !!ownHold;
+    const below = next === "idle" ? heldSubagents(sessions).get(id) : undefined;
+    if (directHold || below) {
       followUps.set(threadRef, VOICE_MAX_FOLLOWUPS_PER_TASK);
-      release();
+      const child = directHold ? undefined : heldSubagents(sessions, (s) => !knownHolds.has(s.threadRef)).get(id);
+      if (!directHold && !child) return;
+      const heldRef = child?.threadRef ?? threadRef;
+      if (knownHolds.has(heldRef)) return;
+      const hold = child ? heldOutput(await deps.pendingApproval(child.id).catch(() => undefined), language) : ownHold;
       if (disposed) return;
+      knownHolds.add(heldRef);
+      const title = child ? taskTitle(child) : deps.title?.(threadRef)?.trim() || (session ? taskTitle(session) : "");
+      release();
       deps.deliver({
-        threadRef,
+        threadRef: heldRef,
         kind: "held",
         title,
-        text: fallbackAnnouncement("held", title, language),
+        text: fallbackAnnouncement("held", title, language, !!child),
         detail: "",
-        written: heldNote(title, hold, language),
+        written: heldNote(title, hold, language, !!child),
       });
       return;
     }
+    const tail = await deps.tail(id).catch((): TaskTail => ({ title: null, reply: "", failed: false }));
+    const title = deps.title?.(threadRef)?.trim() || tail.title?.trim() || (session ? taskTitle(session) : "");
     let kind: ReviewedKind = tail.failed ? "failed" : "done";
     if (next === "awaiting_approval") kind = "approval";
     const asked = pending ? (pending.summary ?? pending.purpose ?? pending.command) : "";
@@ -194,7 +213,7 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
     previous: TaskState | undefined,
     next: TaskState,
   ) => {
-    if (disposed || threadRef.startsWith(SUBAGENT_THREAD_PREFIX)) return;
+    if (!started || disposed || threadRef.startsWith(SUBAGENT_THREAD_PREFIX)) return;
     const finished = previous === "working" && next === "idle";
     const blocked = (next === "awaiting_approval" || next === "held") && previous !== undefined && previous !== next;
     if (!finished && !blocked) return;
@@ -216,15 +235,21 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
   const track = (threadRef: string, next: TaskState) => {
     states.set(threadRef, next);
     if (next === "held") followUps.set(threadRef, VOICE_MAX_FOLLOWUPS_PER_TASK);
+    if (next === "idle" || next === "working") knownHolds.delete(threadRef);
   };
 
   const seed = (sessions: readonly CoreSession[]) => {
-    for (const session of sessions) track(session.threadRef, taskState(session));
+    for (const session of sessions) {
+      const state = taskState(session);
+      track(session.threadRef, state);
+      if (state === "held") knownHolds.add(session.threadRef);
+    }
   };
 
   return {
     async start() {
       seed(await deps.sessions());
+      started = true;
     },
     handle(event) {
       const next = heldState(event);
@@ -253,6 +278,7 @@ export function createAnnouncer(deps: AnnouncerDeps): Announcer {
       controller.abort();
       states.clear();
       followUps.clear();
+      knownHolds.clear();
     },
   };
 }

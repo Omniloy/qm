@@ -403,18 +403,67 @@ test("the run that follows a hold decision is never reviewed, so voice cannot re
   );
 });
 
-test("a hold inside a subagent is announced under its root task instead of a review", async () => {
+test("a hold inside a subagent links to that subtask instead of starting a review", async () => {
   const root = session("web:ana:voice:r", { working: true });
-  const child = session("agent:main:subagent:x", { parentSessionId: root.id, awaitingInput: true, securityHeld: true });
+  const child = session("agent:main:subagent:x", { parentSessionId: root.id, working: true, title: "Facturas" });
   const t = setup({ sessions: [root, child], pending: HOLD, review: async () => "done" });
   await t.announcer.start();
+  t.setSessions([root, { ...child, working: false, awaitingInput: true, securityHeld: true }]);
   t.announcer.handle({ threadRef: "web:ana:voice:r", sessionId: root.id, state: "idle", at });
   await t.announcer.settled();
   assert.equal(t.reviews.length, 0);
   assert.equal(t.delivered.length, 1);
   assert.equal(t.delivered[0]!.kind, "held");
-  assert.equal(t.delivered[0]!.threadRef, "web:ana:voice:r");
+  assert.equal(t.delivered[0]!.threadRef, child.threadRef);
+  assert.equal(t.delivered[0]!.title, "Facturas");
   assert.match(t.delivered[0]!.written ?? "", /exfiltración de datos/);
+  assert.match(t.delivered[0]!.written ?? "", /Abre la subtarea para decidir/);
+  t.announcer.handle({ threadRef: root.threadRef, state: "working", at });
+  t.announcer.handle({ threadRef: root.threadRef, state: "idle", at });
+  await t.announcer.settled();
+  assert.equal(t.delivered.length, 1);
+});
+
+test("reopening voice leaves an old child hold quiet but still announces a newly held sibling", async () => {
+  const root = session("web:ana:hello", { working: true, title: "hello" });
+  const old = session("agent:main:subagent:old", {
+    parentSessionId: root.id,
+    title: "Old hold",
+    awaitingInput: true,
+    securityHeld: true,
+  });
+  const sibling = session("agent:main:subagent:new", { parentSessionId: root.id, title: "New hold", working: true });
+  const t = setup({ sessions: [root, old, sibling], pending: HOLD });
+  await t.announcer.start();
+  t.announcer.handle({ threadRef: root.threadRef, state: "idle", at });
+  await t.announcer.settled();
+  assert.deepEqual(t.delivered, []);
+  assert.deepEqual(t.reviews, []);
+  t.setSessions([root, old, { ...sibling, working: false, awaitingInput: true, securityHeld: true }]);
+  t.announcer.handle({ threadRef: root.threadRef, state: "working", at });
+  t.announcer.handle({ threadRef: root.threadRef, state: "idle", at });
+  await t.announcer.settled();
+  assert.deepEqual(
+    t.delivered.map(({ kind, title }) => [kind, title]),
+    [["held", "New hold"]],
+  );
+});
+
+test("an old child hold does not replace a new approval on the parent conversation", async () => {
+  const root = session("web:ana:hello", { working: true });
+  const child = session("agent:main:subagent:old", {
+    parentSessionId: root.id,
+    awaitingInput: true,
+    securityHeld: true,
+  });
+  const t = setup({ sessions: [root, child] });
+  await t.announcer.start();
+  t.announcer.handle({ threadRef: root.threadRef, state: "awaiting_approval", at });
+  await t.announcer.settled();
+  assert.deepEqual(
+    t.delivered.map(({ kind }) => kind),
+    ["approval"],
+  );
 });
 
 test("a resync picks up a hold from the session list", async () => {
