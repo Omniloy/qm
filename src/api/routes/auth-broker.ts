@@ -179,21 +179,19 @@ async function portalSession(ctx: ApiCtx): Promise<void> {
     if (b.outcome === "rotated") {
       if (!validToken(b.refreshToken) || !grantExpiry(b.expiresAtMs))
         return sendJson(res, 400, { error: "invalid_grant" });
-      return sendJson(res, 200, {
-        settled: await store.settle(sessionId, b.lease, {
-          kind: "rotated",
-          refreshToken: b.refreshToken,
-          expiresAtMs: b.expiresAtMs,
-        }),
+      const settled = await store.settle(sessionId, b.lease, {
+        kind: "rotated",
+        refreshToken: b.refreshToken,
+        expiresAtMs: b.expiresAtMs,
       });
+      return sendJson(res, 200, { settled, ...(!settled ? { active: await store.active(sessionId) } : {}) });
     }
     if (b.outcome === "revoked")
       return sendJson(res, 200, { settled: await store.settle(sessionId, b.lease, { kind: "revoked" }) });
     if (b.outcome !== "unavailable" || !boundedInt(b.retryAfterMs, 0, 900_000))
       return sendJson(res, 400, { error: "invalid_outcome" });
-    return sendJson(res, 200, {
-      settled: await store.settle(sessionId, b.lease, { kind: "unavailable", retryAfterMs: b.retryAfterMs }),
-    });
+    const settled = await store.settle(sessionId, b.lease, { kind: "unavailable", retryAfterMs: b.retryAfterMs });
+    return sendJson(res, 200, { settled, ...(!settled ? { active: await store.active(sessionId) } : {}) });
   }
   return sendJson(res, 200, { refreshToken: await store.end(sessionId) });
 }

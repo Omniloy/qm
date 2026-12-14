@@ -74,10 +74,14 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
     return (await r.json()) as T;
   }
 
-  async function settle(sid: string, lease: string, outcome: Record<string, unknown>): Promise<boolean> {
+  async function settle(
+    sid: string,
+    lease: string,
+    outcome: Record<string, unknown>,
+  ): Promise<{ settled: boolean; active?: boolean }> {
     for (let attempt = 1; ; attempt++) {
       try {
-        return (await core<{ settled: boolean }>("/settle", { sessionId: sid, lease, ...outcome })).settled;
+        return await core<{ settled: boolean; active?: boolean }>("/settle", { sessionId: sid, lease, ...outcome });
       } catch (error) {
         if (!(error instanceof CoreUnavailableError) || attempt >= SETTLE_ATTEMPTS) throw error;
         await new Promise((resolve) => setTimeout(resolve, settleRetryMs * attempt));
@@ -85,13 +89,15 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
     }
   }
 
+  async function revokeGrant(refreshToken: string): Promise<void> {
+    await revokeIalabsToken(opts.ialabs, refreshToken, fetchImpl).catch((error: unknown) => {
+      console.warn(`[portal] ialabs revoke failed: ${errMessage(error)}`);
+    });
+  }
+
   async function revoked(sid: string, lease: string, refreshToken?: string): Promise<null> {
     await settle(sid, lease, { outcome: "revoked" });
-    if (refreshToken) {
-      await revokeIalabsToken(opts.ialabs, refreshToken, fetchImpl).catch((error: unknown) => {
-        console.warn(`[portal] ialabs revoke failed: ${errMessage(error)}`);
-      });
-    }
+    if (refreshToken) await revokeGrant(refreshToken);
     return null;
   }
 
@@ -104,8 +110,8 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
       if (error instanceof IalabsRejectedError) return revoked(sid, claim.lease);
       if (error instanceof IalabsUnavailableError) {
         console.warn(`[portal] ialabs refresh deferred: ${error.message}`);
-        await settle(sid, claim.lease, { outcome: "unavailable", retryAfterMs: error.retryAfterMs });
-        return previous;
+        const updated = await settle(sid, claim.lease, { outcome: "unavailable", retryAfterMs: error.retryAfterMs });
+        return updated.settled || updated.active ? previous : null;
       }
       console.warn(`[portal] ialabs refresh outcome unknown, holding the lease: ${errMessage(error)}`);
       verified.set(sid, previous, { ttl: leaseMs });
@@ -123,11 +129,16 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
     }
     const known = { principal: claim.principal, expiresAtMs: tokens.refreshExpiresAtMs };
     try {
-      await settle(sid, claim.lease, {
+      const updated = await settle(sid, claim.lease, {
         outcome: "rotated",
         refreshToken: tokens.refreshToken,
         expiresAtMs: tokens.refreshExpiresAtMs,
       });
+      if (!updated.settled) {
+        if (updated.active) return previous;
+        await revokeGrant(tokens.refreshToken);
+        return null;
+      }
     } catch (error) {
       console.error(`[portal] could not store the rotated ialabs token: ${errMessage(error)}`);
       verified.set(sid, known, { ttl: leaseMs });
@@ -188,10 +199,7 @@ export function createIalabsSessions(opts: IalabsSessionOptions) {
     async end(sid: string): Promise<void> {
       verified.delete(sid);
       const { refreshToken } = await core<{ refreshToken: string | null }>("/end", { sessionId: sid });
-      if (!refreshToken) return;
-      await revokeIalabsToken(opts.ialabs, refreshToken, fetchImpl).catch((error: unknown) => {
-        console.warn(`[portal] ialabs revoke failed: ${errMessage(error)}`);
-      });
+      if (refreshToken) await revokeGrant(refreshToken);
     },
   };
 }

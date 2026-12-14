@@ -32,6 +32,7 @@ let claims: Record<string, unknown> = {};
 let accessTtl: string | number = "15m";
 let refreshStatus = 200;
 let refreshDelayMs = 0;
+let refreshPause: { arrived: () => void; resume: Promise<void> } | undefined;
 let settleFailures = 0;
 let retryAfter = "";
 let tokenKid = "ialabs-key";
@@ -81,7 +82,7 @@ function claim(body: Record<string, unknown>) {
 
 function settle(body: Record<string, unknown>) {
   const record = records.get(String(body.sessionId));
-  if (!record || record.lease !== body.lease) return { settled: false };
+  if (!record || record.lease !== body.lease) return { settled: false, active: !!record };
   delete record.lease;
   delete record.leaseUntilMs;
   if (body.outcome === "revoked") records.delete(String(body.sessionId));
@@ -119,6 +120,10 @@ const upstream = createServer((req, res) => {
     if (path === "/auth/api/tokens/refresh") {
       const body = await readBody(req);
       refreshesSent.push(String(body.refresh_token));
+      if (refreshPause) {
+        refreshPause.arrived();
+        await refreshPause.resume;
+      }
       if (refreshDelayMs) await new Promise((resolve) => setTimeout(resolve, refreshDelayMs));
       if (refreshStatus !== 200) {
         if (retryAfter) res.setHeader("retry-after", retryAfter);
@@ -480,6 +485,33 @@ test("storing the rotated token is retried when core briefly fails", async () =>
   assert.equal(records.get(sid)!.lease, undefined);
   assert.equal(refreshesSent.filter((token) => token === old).length, 1);
 });
+
+for (const status of [200, 429]) {
+  test(`sign-out during refresh (HTTP ${status}) cannot restore the session`, async () => {
+    const { sid } = seeded();
+    const account = "ana.garcia@laberit.com";
+    const portal = instance();
+    const arrived = Promise.withResolvers<void>();
+    const resumed = Promise.withResolvers<void>();
+    refreshPause = { arrived: arrived.resolve, resume: resumed.promise };
+    refreshStatus = status;
+    const revocations = revoked.length;
+    const pending = portal.state(sid, account, false, 0);
+    try {
+      await arrived.promise;
+      await portal.end(sid);
+      resumed.resolve();
+      assert.equal(await pending, "gone");
+      assert.equal(await portal.state(sid, account, false, 0), "gone");
+      assert.equal(revoked.length - revocations, status === 200 ? 2 : 1);
+    } finally {
+      refreshPause = undefined;
+      refreshStatus = 200;
+      resumed.resolve();
+      await pending;
+    }
+  });
+}
 
 test("a fresh session shorter than the reauth window is not sent back to sign-in", async () => {
   const { cookie } = seeded({ expiresAtMs: Date.now() + 3600_000, checkedAtMs: Date.now() }, 0);

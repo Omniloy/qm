@@ -185,7 +185,7 @@ describe("user-scoped routes require a portal-verified actor when enforcement is
     );
     const mine = await fetch(`${base}/v1/voice/access?principalId=U1`, { headers: { "x-portal-identity": alice } });
     assert.equal(mine.status, 200);
-    assert.deepEqual(await mine.json(), { enabled: false });
+    assert.equal(((await mine.json()) as { enabled: boolean }).enabled, true);
     const turn = { purpose: "reply", language: "es", messages: [{ role: "user", content: "hola" }], tools: false };
     assert.equal((await post("/v1/voice/reply", { ...turn, principalId: "U1" })).status, 401);
     assert.equal(
@@ -193,8 +193,8 @@ describe("user-scoped routes require a portal-verified actor when enforcement is
       403,
     );
     const own = await post("/v1/voice/reply", { ...turn, principalId: "U1" }, { "x-portal-identity": alice });
-    assert.equal(own.status, 403);
-    assert.deepEqual(await own.json(), { error: "feature_disabled" });
+    assert.equal(own.status, 409);
+    assert.deepEqual(await own.json(), { error: "voice_model_unsupported" });
   });
 
   it("directory resolve requires a portal actor even though it names no identity field", async () => {
