@@ -127,6 +127,7 @@ export interface OrchestratorDeps {
   codexProxy?: CodexProxy;
   userModelCredentials?: UserModelCredentialStore;
   orgServesModel?: (harnessId: string, modelId: string) => Promise<boolean>;
+  orgFallbackModel?: (harnessId: string, modelId: string) => string;
   brandingDefault?: OrgBranding;
   resolveBaseModelId?: () => string | undefined;
   sessionTapeMode?: "shadow" | "serve";

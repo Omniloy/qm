@@ -451,6 +451,7 @@ import {
   auxiliaryModelFor,
   auxiliaryModelForProvider,
   canonicalModelId,
+  codexProviderModelId,
   defaultModelForHarness,
   modelProviderAvailabilityFor,
   modelServiceable,
@@ -1589,13 +1590,17 @@ export function buildApp(
     return claudeHarnessAuthEnv(harnessAuth, keychainEnv);
   };
   const orgCodexSignIn = Boolean(
-    config.codexAuthFile ||
-    config.codexAuthCredential ||
-    config.codexProcessEnv.CODEX_ACCESS_TOKEN ||
-    config.codexProxy,
+    config.codexAuthFile || config.codexAuthCredential || config.codexProcessEnv.CODEX_ACCESS_TOKEN,
   );
+  const codexProxyOrigin = config.codexProxy && URL.parse(config.codexProxy.url)?.origin;
+  const proxyServesOpenAI =
+    codexProxyOrigin &&
+    config.providerBaseUrls?.openai &&
+    new URL(config.providerBaseUrls.openai).origin === codexProxyOrigin;
+  const orgFallbackModel = (harnessId: string, modelId: string) =>
+    harnessId === "pi" && proxyServesOpenAI && !orgCodexSignIn ? codexProviderModelId(modelId) : modelId;
   const orgServesModel = async (harnessId: string, modelId: string) => {
-    if (resolveModel(modelId)?.provider === CODEX_SUBSCRIPTION_PROVIDER) return orgCodexSignIn;
+    if (resolveModel(modelId)?.provider === CODEX_SUBSCRIPTION_PROVIDER) return Boolean(await orgCodexAccessToken());
     if (harnessId === "claude") {
       const env = { ...config.claudeProcessEnv, ...(await claudeAuthEnv()) };
       return Boolean(
@@ -2227,6 +2232,7 @@ export function buildApp(
     ...(config.codexProxy ? { codexProxy: config.codexProxy } : {}),
     userModelCredentials,
     orgServesModel,
+    orgFallbackModel,
     ...(config.brandingDefault ? { brandingDefault: config.brandingDefault } : {}),
     sessionTapeMode: config.sessionTapeMode,
     sessions,

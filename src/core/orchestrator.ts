@@ -179,9 +179,13 @@ import { absoluteAppLinks, headSlice, jsonbSafeStringify } from "../util/text.ts
 import {
   credentialRejected,
   NonRetryableTurnError,
+  personalUsageLimitError,
+  personalUsageLimitMessage,
+  providerLimit,
   settleProviderLimit,
   TitleRejected,
   turnFailureMessage,
+  type ModelAccountFallbackPayload,
   type TurnFailurePayload,
 } from "./turn-error.ts";
 import { ownsPersonalScope, personKey, samePerson } from "../directory/person.ts";
@@ -3411,12 +3415,14 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         let orgFallback = false;
         let adoptedRuntime: Partial<RuntimeChoice> | undefined;
         const orgFallbackRuntime = () => adoptedRuntime ?? runtimeRequest(input.harness, input.model);
-        const orgFallbackAllowed = async (reason: "unavailable" | "rejected", runtime: Partial<RuntimeChoice>) => {
+        const resolveOrgFallback = async (reason: "unavailable" | "rejected", runtime: Partial<RuntimeChoice>) => {
           const policy = await deps.config?.getModelAccountPolicyDurable();
-          if (!(reason === "unavailable" ? policy?.fallbackWhenUnavailable : policy?.fallbackWhenRejected))
-            return false;
+          if (!(reason === "unavailable" ? policy?.fallbackWhenUnavailable : policy?.fallbackWhenRejected)) return;
           const { harnessId, modelId } = await resolvedRuntime(runtime);
-          return !modelId || !harnessId || !deps.orgServesModel || deps.orgServesModel(harnessId, modelId);
+          if (!modelId || !harnessId || !deps.orgServesModel) return runtime;
+          const fallbackModel = deps.orgFallbackModel?.(harnessId, modelId) ?? modelId;
+          if (!(await deps.orgServesModel(harnessId, fallbackModel))) return;
+          return fallbackModel === modelId ? runtime : { ...runtime, modelId: fallbackModel };
         };
         const useOrgFallback = (reason: "unavailable" | "rejected", detail = "") => {
           if (orgFallback) return;
@@ -3445,7 +3451,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
           let userHarnessOverride: string | undefined;
           let claudeOauthToken: string | undefined;
           let codexTurnAuth: CodexTurnAuth | undefined;
-          let unavailableFallback = false;
+          let unavailableFallback: Partial<RuntimeChoice> | undefined;
           let refreshFailed = false;
           const userCredStore = external ? undefined : deps.userModelCredentials;
           const account =
@@ -3500,10 +3506,10 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
               }
             }
             if (missingCredential || (!userHarnessOverride && routed !== "org")) {
-              unavailableFallback =
-                allowFallback &&
-                (missingCredential || refreshFailed) &&
-                (await orgFallbackAllowed("unavailable", orgFallbackRuntime()).catch(() => false));
+              if (allowFallback && (missingCredential || refreshFailed))
+                unavailableFallback = await resolveOrgFallback("unavailable", orgFallbackRuntime()).catch(
+                  () => undefined,
+                );
               if (!unavailableFallback)
                 throw new NonRetryableTurnError(
                   "Your personal AI account is unavailable. Open Settings → AI access to reconnect Claude or ChatGPT / Codex, or choose company access. The chat cannot continue on company access.",
@@ -3544,7 +3550,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         }
         if (input.harness && !isHarnessId(input.harness))
           throw new NonRetryableTurnError(`runtime ${input.harness} is not approved`);
-        let requestedRuntime = runtimeRequest(effectiveHarness, effectiveModel);
+        let requestedRuntime = initialAuth.unavailableFallback ?? runtimeRequest(effectiveHarness, effectiveModel);
         let runtimeDefaults = requestedRuntime;
         const runtimeClaims: CapabilityClaims = controlClaims ?? {
           ...scopeAttestation,
@@ -4123,26 +4129,90 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         };
         const withOrgFallback = (run: () => ReturnType<typeof runHarnessSegment>) =>
           run().catch(async (error: unknown) => {
-            const fallbackRuntime = orgFallbackRuntime();
             if (
               !userHarnessOverride ||
               turnAbort.signal.aborted ||
               error instanceof NeedsApproval ||
               error instanceof CommandDenied ||
-              error instanceof ProjectRosterChanged ||
-              !credentialRejected(error) ||
-              !(await orgFallbackAllowed("rejected", fallbackRuntime).catch(() => false))
+              error instanceof ProjectRosterChanged
             )
               throw error;
+            const limit = providerLimit(error, userModelOverride ?? requestedRuntime.modelId);
+            const privateAccountContext =
+              conversation.kind === "dm" &&
+              ownsPersonalScope(actor.id, scopeId) &&
+              conversation.audience.every((person) => samePerson(person.id, actor.id));
+            const subscriptionAuth = codexTurnAuth || userProviderKeys?.[CODEX_SUBSCRIPTION_PROVIDER];
+            const claudeOrApi = claudeOauthToken ? "claude" : "api";
+            let usage: string | undefined;
+            if (limit?.kind === "usage") {
+              usage = privateAccountContext
+                ? personalUsageLimitMessage(limit, subscriptionAuth ? "codex" : claudeOrApi)
+                : "The AI account used for this turn reached its usage limit.";
+            }
+            if (!usage && !credentialRejected(error)) throw error;
+            const fallbackRuntime = await resolveOrgFallback("rejected", orgFallbackRuntime()).catch(() => undefined);
+            if (!fallbackRuntime) {
+              if (!usage) throw error;
+              throw personalUsageLimitError(
+                `${usage} Company fallback isn't available for this turn. You can try another model.`,
+                error,
+              );
+            }
             useOrgFallback("rejected", errMessage(error));
-            ({ userProviderKeys, userModelOverride, userHarnessOverride, claudeOauthToken, codexTurnAuth } =
-              await loadRuntimeAuth(fallbackRuntime));
-            requestedRuntime = fallbackRuntime;
-            runtimeDefaults = fallbackRuntime;
-            runtimeHandoffs++;
-            await deps.harness.turns.resetSession?.(session.id);
-            if (spine.turnUserEntrySeq === undefined) return run();
-            return runHarnessSegment(...(await resumeArgs(false, "Switched to the organization's AI account.")));
+            let result;
+            try {
+              ({ userProviderKeys, userModelOverride, userHarnessOverride, claudeOauthToken, codexTurnAuth } =
+                await loadRuntimeAuth(fallbackRuntime));
+              requestedRuntime = fallbackRuntime;
+              runtimeDefaults = fallbackRuntime;
+              runtimeHandoffs++;
+              await deps.harness.turns.resetSession?.(session.id);
+              result =
+                spine.turnUserEntrySeq === undefined
+                  ? await run()
+                  : await runHarnessSegment(...(await resumeArgs(false, "Switched to the organization's AI account.")));
+            } catch (fallbackError) {
+              if (
+                !usage ||
+                turnAbort.signal.aborted ||
+                fallbackError instanceof NeedsApproval ||
+                fallbackError instanceof CommandDenied ||
+                fallbackError instanceof ProjectRosterChanged
+              )
+                throw fallbackError;
+              const companyFailure = await settleProviderLimit(fallbackError, {
+                ...(fallbackRuntime.modelId ? { model: fallbackRuntime.modelId } : {}),
+                ...(deps.codexProxy ? { codexProxy: deps.codexProxy } : {}),
+              });
+              if (!(companyFailure instanceof NonRetryableTurnError) && !input.finalAttempt) throw companyFailure;
+              deps.errors?.record(
+                {
+                  category: "turn",
+                  code: "company_fallback_failed",
+                  message: errMessage(fallbackError),
+                  scopeLabel: scopeId,
+                  sessionId: session.id,
+                },
+                fallbackError,
+              );
+              throw personalUsageLimitError(
+                `${usage} We tried the company account, but it couldn't complete this turn. You can try another model.`,
+                fallbackError,
+              );
+            }
+            if (usage && input.surface === "web" && !turnAbort.signal.aborted) {
+              const payload: ModelAccountFallbackPayload = {
+                kind: "model_account_fallback",
+                message: `${usage} This turn switched to the company account.`,
+              };
+              await withManagedRosterVersion(async () => {
+                const entry = await deps.sessions.append(lease, { type: "system", payload, scopeLabel: scopeId });
+                await deps.sessions.appendTape(lease, tapeEntryMirrorRecord(entry));
+                return entry;
+              }).catch(swallowAs("orchestrator: company fallback notice", undefined));
+            }
+            return result;
           });
         const runHarnessTurn = async (...args: Parameters<typeof runHarnessSegment>) => {
           let segment = await withOrgFallback(() => runHarnessSegment(...args));

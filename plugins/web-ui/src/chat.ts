@@ -1800,6 +1800,12 @@ export function createChatSurface(
     if (hidden.opener || hidden.resumeAnchor) return nothing;
     const role = (message as { role?: string }).role;
     if (!inline && (message as { steered?: boolean }).steered) return nothing;
+    if (role === "model-account-fallback") {
+      const note = message as unknown as { content: string };
+      return html`<article class="message-row system-note-row" data-index=${index}>
+        <div class="system-note" role="status">${note.content}</div>
+      </article>`;
+    }
     if (role === "user" || role === "user-with-attachments") {
       const mail = (message as { subagentMail?: SubagentMailRef }).subagentMail;
       if (mail) {

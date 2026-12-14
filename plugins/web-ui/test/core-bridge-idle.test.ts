@@ -5,6 +5,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import type { AssistantMessage, Model, Api } from "@earendil-works/pi-ai";
 import {
   makeRunResumeStreamFn,
+  entriesToMessages,
   pollRun,
   setClock,
   RUN_IDLE_MS,
@@ -13,6 +14,21 @@ import {
 } from "../src/core-bridge.ts";
 
 const MODEL = { id: "m", api: "anthropic", provider: "anthropic" } as unknown as Model<Api>;
+
+test("a company account switch is a transcript notice and not an assistant failure", () => {
+  const messages = entriesToMessages([
+    {
+      type: "system",
+      seq: 1,
+      parentSeq: null,
+      createdAt: 123,
+      payload: { kind: "model_account_fallback", message: "This turn switched to the company account." },
+    },
+  ]);
+  assert.deepEqual(messages, [
+    { role: "model-account-fallback", content: "This turn switched to the company account.", timestamp: 123 },
+  ]);
+});
 
 function blankAssistant(): AssistantMessage {
   return {

@@ -10,6 +10,7 @@ import { testConfig } from "./support/test-config.ts";
 
 const turns: HarnessTurnInput[] = [];
 let personalRejection: string | null = null;
+let companyRejection: Error | null = null;
 let rejectAfterUserEntry = false;
 function observedHarness() {
   const harness = mockHarness.createMockHarness();
@@ -20,6 +21,11 @@ function observedHarness() {
       if (rejectAfterUserEntry)
         await turn.emit({ type: "user", payload: { text: turn.input }, scopeLabel: turn.scopeLabel });
       throw new NonRetryableTurnError(personalRejection);
+    }
+    if (companyRejection) {
+      const error = companyRejection;
+      companyRejection = null;
+      throw error;
     }
     return runTurn(turn);
   };
@@ -539,6 +545,101 @@ test("a codex subscription model never falls back to an org without a Codex sign
     await built.runtime.stop();
   }
 });
+
+for (const outcome of ["disabled", "unavailable", "switched", "failed", "retried", "shared"] as const) {
+  test(`a personal Codex usage limit survives a ${outcome} company fallback`, async () => {
+    turns.length = 0;
+    personalRejection = "Codex error: The usage limit has been reached. Try again in ~15 min.";
+    companyRejection =
+      outcome === "failed"
+        ? new NonRetryableTurnError('OpenAI API error (429): {"code":"model_cooldown"}')
+        : outcome === "retried"
+          ? new Error("OpenAI API error (503): service temporarily unavailable")
+          : null;
+    const proxyConfigured = outcome !== "unavailable";
+    const built = buildApp(
+      testConfig({
+        harness: "pi",
+        openaiApiKey: "company-openai",
+        codexProxy: { url: "http://codex-proxy", managementKey: "test-management-key" },
+        ...(proxyConfigured ? { providerBaseUrls: { openai: "http://codex-proxy/v1" } } : {}),
+      }),
+    );
+    built.config.setApprovedHarnesses(["pi"]);
+    await built.config.flushScope("org:default-org");
+    await built.userModelCredentials.setOAuth("U1", "openai", {
+      accessToken: "personal-oauth",
+      expiresAt: Date.now() + 3_600_000,
+    });
+    await built.config.setModelAccountPolicy({
+      anthropic: "personal",
+      openai: "personal",
+      fallbackWhenRejected: outcome !== "disabled",
+    });
+    await built.config.setPersonalModelAuth("U1", true, "openai");
+    const threadRef = `web:U1:codex-limit-${outcome}`;
+    let channelRef: string | undefined;
+    if (outcome === "shared") {
+      await built.app.upsertDirectory([
+        { principalId: "U1", displayName: "One", type: "internal" },
+        { principalId: "U2", displayName: "Two", type: "internal" },
+      ]);
+      const project = await built.app.createProject("U1", "Limit test");
+      assert.ok(project);
+      assert.equal((await built.app.addProjectMember(project.id, "U1", "U2")).status, "ok");
+      channelRef = project.scopeId.slice("group:".length);
+    }
+    const submitted = await built.app.turn({
+      surface: "web",
+      actor: { externalId: "U1" },
+      conversation: channelRef ? { kind: "group", channelRef, threadRef } : { kind: "dm", threadRef },
+      text: "hello",
+      liveActor: true,
+      async: true,
+      model: "codex/gpt-6.3-astra",
+      harness: "pi",
+    });
+    assert.ok(submitted.runId, JSON.stringify(submitted));
+    built.runtime.start();
+    try {
+      const { result, status } = await built.runs.waitFor(submitted.runId, outcome === "retried" ? 22_000 : 5_000);
+      assert.equal(turns[0]?.providerKeys?.["openai-codex"], "personal-oauth");
+      if (outcome !== "disabled" && outcome !== "unavailable") {
+        if (outcome === "retried") assert.ok(turns.length >= 3);
+        else assert.equal(turns.length, 2);
+        assert.equal(turns[1]?.runtime?.modelId, "gpt-6.3-astra");
+        assert.equal(turns[1]?.providerKeys, undefined);
+      } else {
+        assert.equal(turns.length, 1);
+      }
+      const entries = await built.sessions.getEntries((await built.sessions.getByThread(threadRef))!.id);
+      const notice = entries.find((entry) => (entry.payload as { kind?: string }).kind === "model_account_fallback");
+      if (outcome === "switched" || outcome === "retried" || outcome === "shared") {
+        assert.equal(status, "done");
+        assert.match(
+          (notice?.payload as { message?: string })?.message ?? "",
+          outcome === "shared"
+            ? /reached its usage limit.*switched to the company account/
+            : /15 minutes.*switched to the company account/,
+        );
+        if (outcome === "shared") assert.doesNotMatch(JSON.stringify(notice?.payload), /15 minutes|personal ChatGPT/);
+      } else {
+        assert.equal(status, "failed");
+        assert.equal(result?.refusalKind, "provider_limit");
+        assert.match(result?.reason ?? "", /personal ChatGPT \/ Codex account.*15 minutes/);
+        assert.match(
+          result?.reason ?? "",
+          outcome === "failed" ? /tried the company account/ : /fallback isn't available/,
+        );
+        assert.equal(notice, undefined);
+      }
+    } finally {
+      personalRejection = null;
+      companyRejection = null;
+      await built.runtime.stop();
+    }
+  });
+}
 
 test("revoking someone's personal account access applies to their already queued run", async () => {
   turns.length = 0;

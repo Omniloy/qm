@@ -12,6 +12,7 @@ import {
   providerStatusError,
   providerLimit,
   providerLimitMessage,
+  personalUsageLimitMessage,
   settleProviderLimit,
   turnFailureKind,
   turnFailureMessage,
@@ -88,6 +89,25 @@ test("a Codex usage_limit_reached reads resets_at or resets_in_seconds and falls
   assert.equal(absolute?.resetAt, RESET);
   const relative = providerLimit(new Error(CODEX_USAGE(`"resets_in_seconds":900`)), undefined, NOW);
   assert.equal(relative?.resetAt, NOW + 900_000);
+});
+
+test("the Codex stream error identifies a personal usage limit even when it omits the reset", () => {
+  const limit = providerLimit(new Error("Codex error: The usage limit has been reached"), "codex/gpt-6.2-sol", NOW)!;
+  assert.equal(limit.kind, "usage");
+  assert.equal(limit.resetAt, undefined);
+  assert.match(personalUsageLimitMessage(limit, "codex", NOW), /personal ChatGPT \/ Codex account for gpt-6\.2-sol/);
+  assert.match(personalUsageLimitMessage(limit, "codex", NOW), /couldn't determine the reset time/);
+  const withTime = providerLimit(
+    new Error("You have hit your ChatGPT usage limit (plus plan). Try again in ~15 min."),
+    undefined,
+    NOW,
+  )!;
+  assert.match(personalUsageLimitMessage(withTime, "codex", NOW), /in 15 minutes \(Fri 2 Oct, 20:18 UTC\)/);
+  const invalidTime = providerLimit(new Error(CODEX_USAGE('"resets_in_seconds":999999999999999')), undefined, NOW)!;
+  assert.match(
+    personalUsageLimitMessage(invalidTime, "api", NOW),
+    /personal OpenAI API key.*couldn't determine the reset time/,
+  );
 });
 
 test("an Anthropic rate_limit_error is a rate limit", () => {
