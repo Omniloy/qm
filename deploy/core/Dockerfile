@@ -18,6 +18,7 @@ COPY --from=wireproxy-build /out/wireproxy /usr/local/bin/wireproxy
 WORKDIR /app
 
 COPY package.json package-lock.json ./
+COPY deploy/vendor ./deploy/vendor
 COPY .husky/install.mjs .husky/install.mjs
 RUN npm ci --omit=dev && npm audit --omit=dev --audit-level=critical \
   && rm -rf /root/.npm /tmp/node-compile-cache
