@@ -235,7 +235,7 @@ test("voice replies turn reasoning off for Terra, run the fallback at its lowest
       url: `http://127.0.0.1:${address.port}`,
       apiKey: "test-key",
       apiKeyHeader: "api-key",
-      models: { "gpt-6.1-terra": "gpt-6.1-terra", "gpt-6.1-sol": "gpt-6.1-sol" },
+      models: { "gpt-6.1-terra": "gpt-6.1-terra", "gpt-6.2-sol": "gpt-6.2-sol" },
     },
   });
   const reply = (modelId: string, reasoning: "none" | "lowest") =>
@@ -280,7 +280,7 @@ test("voice replies turn reasoning off for Terra, run the fallback at its lowest
     ["delegate_task"],
   );
   assert.ok((sent.input as Array<{ type?: string }>).some((item) => item.type === "function_call_output"));
-  await reply("gpt-6.1-sol", "lowest");
+  await reply("gpt-6.2-sol", "lowest");
   assert.equal((bodies.at(-1)?.reasoning as { effort?: string } | undefined)?.effort, "low");
   const unservable = await collect(
     harness.models.streamVoiceReply!({
@@ -348,14 +348,14 @@ test("a voice model the endpoint rejects falls back to the user's default model 
       url: `http://127.0.0.1:${address.port}`,
       apiKey: "test-key",
       apiKeyHeader: "api-key",
-      models: { "gpt-6.1-terra": "gpt-6.1-terra", "gpt-6.1-sol": "gpt-6.1-sol" },
+      models: { "gpt-6.1-terra": "gpt-6.1-terra", "gpt-6.2-sol": "gpt-6.2-sol" },
     },
   });
   const events = await collect(
     harness.models.streamVoiceReply!({
       candidates: [
         { modelId: "gpt-6.1-terra", reasoning: "none" },
-        { modelId: "gpt-6.1-sol", reasoning: "lowest" },
+        { modelId: "gpt-6.2-sol", reasoning: "lowest" },
       ],
       systemPrompt: "Speak briefly.",
       messages: [{ role: "user", content: "hola" }],
@@ -364,14 +364,14 @@ test("a voice model the endpoint rejects falls back to the user's default model 
       signal: AbortSignal.timeout(10_000),
     }),
   );
-  assert.deepEqual(models, ["gpt-6.1-terra", "gpt-6.1-sol"]);
+  assert.deepEqual(models, ["gpt-6.1-terra", "gpt-6.2-sol"]);
   assert.deepEqual(
     events.filter((event) => event.type === "start" || event.type === "delta").map((e) => e.type),
     ["start", "delta"],
   );
   const end = events.at(-1);
   assert.equal(end?.type === "end" ? end.outcome : undefined, "done");
-  assert.equal(end?.type === "end" ? end.modelId : undefined, "gpt-6.1-sol");
+  assert.equal(end?.type === "end" ? end.modelId : undefined, "gpt-6.2-sol");
 });
 
 test("voice replies on Sonnet 5.5 switch thinking to between_tools and survive the thinking-binding pass", async (t) => {

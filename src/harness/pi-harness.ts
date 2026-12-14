@@ -54,7 +54,7 @@ import type {
   TapeRecord,
 } from "../sessions/session-store.ts";
 import { tapeCheckpointPayload, tapeEntryMirrorRecord } from "../sessions/session-store.ts";
-import { NonRetryableTurnError, TitleRejected } from "../core/turn-error.ts";
+import { NonRetryableTurnError, providerLimit, TitleRejected } from "../core/turn-error.ts";
 import { MAX_LLM_REQUEST_BYTES } from "../core/attachments.ts";
 import { asError, swallow, swallowAs } from "../util/errors.ts";
 import {
@@ -934,6 +934,7 @@ type AssistantTextSession = Pick<AgentSession, "getLastAssistantText" | "message
 function formatPiAssistantError(raw: string | undefined): string {
   const message = raw?.trim();
   if (!message) return "Pi agent stopped with an error";
+  if (providerLimit(message)) return message;
 
   const jsonAt = message.indexOf("{");
   if (jsonAt >= 0) {

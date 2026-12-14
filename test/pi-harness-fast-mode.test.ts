@@ -38,18 +38,18 @@ test("modelSupportsFastMode allows only the documented direct Opus ids", () => {
 });
 
 test('applyFastSpeed injects service_tier:"priority" for OpenAI-API models', () => {
-  const on = { model: "gpt-6.1-sol", input: [] } as Record<string, unknown>;
+  const on = { model: "gpt-6.2-sol", input: [] } as Record<string, unknown>;
   applyFastSpeed(on, true, "openai-responses");
   assert.equal(on.service_tier, "priority");
   assert.equal("speed" in on, false, "no Anthropic speed field on an OpenAI request");
 
-  const off = { model: "gpt-6.1-sol", input: [] } as Record<string, unknown>;
+  const off = { model: "gpt-6.2-sol", input: [] } as Record<string, unknown>;
   applyFastSpeed(off, false, "openai-responses");
   assert.equal("service_tier" in off, false);
 });
 
 test("modelSupportsFastMode covers the GPT-6 family (priority tier)", () => {
-  for (const id of ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna"]) {
+  for (const id of ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-6-luna"]) {
     assert.equal(modelSupportsFastMode(id), true, id);
   }
 });
@@ -102,7 +102,7 @@ test("auto resets a reused Anthropic session to its interactive default", () => 
   assert.equal(session.state.thinkingLevel, "low");
 });
 
-const ASTRA = getRequiredModel("gpt-6-astra", false) as Model<Api>;
+const ASTRA = getRequiredModel("gpt-6.3-astra", false) as Model<Api>;
 const OPUS_55 = getRequiredModel("claude-opus-5-5", false);
 const OPUS = getRequiredModel("claude-opus-4-8", false) as Model<Api>;
 const ASTRA_TOKENS = { input: 10_000, output: 2_000, cacheRead: 50_000, cacheWrite: 4_000, totalTokens: 66_000 };
@@ -112,11 +112,11 @@ function assertUsd(actual: number, expected: number): void {
 }
 
 const pricingCases: Array<[string, Model<Api>, Partial<Usage>, number]> = [
-  ["mixed tokens", ASTRA, ASTRA_TOKENS, 0.3],
-  ["cache reads", ASTRA, { cacheRead: 100_000 }, 0.1],
-  ["cache writes", ASTRA, { cacheWrite: 8_000 }, 0.1],
-  ["high-input boundary", ASTRA, { input: 272_000 }, 2.72],
-  ["high-input tier", ASTRA, { input: 300_000 }, 6],
+  ["mixed tokens", ASTRA, ASTRA_TOKENS, 0.22],
+  ["cache reads", ASTRA, { cacheRead: 100_000 }, 0.04],
+  ["cache writes", ASTRA, { cacheWrite: 8_000 }, 0.08],
+  ["high-input boundary", ASTRA, { input: 272_000 }, 2.176],
+  ["high-input tier", ASTRA, { input: 300_000 }, 4.8],
   [
     "mixed 1h writes",
     OPUS,
@@ -157,7 +157,7 @@ test("normalization ignores provider pricing, preserves tokens and never mutates
     const snapshot = structuredClone(usage);
     for (let attempt = 0; attempt < 3; attempt++) {
       const { costUsd, ...tokens } = piUsageToCallUsage(usage, ASTRA, true)!;
-      assertUsd(costUsd, 0.6);
+      assertUsd(costUsd, 0.44);
       assert.deepEqual(tokens, ASTRA_TOKENS);
     }
     assert.deepEqual(usage, snapshot);
@@ -326,7 +326,7 @@ async function runTurn(
             url: "https://gateway.example/v1",
             apiKey: "sk-gateway-test",
             apiKeyHeader: "x-gateway-key",
-            models: { "gpt-6-astra": "openai/gpt-6-astra", "claude-sonnet-5-5": "anthropic/claude-sonnet-5-5" },
+            models: { "gpt-6.3-astra": "openai/gpt-6.3-astra", "claude-sonnet-5-5": "anthropic/claude-sonnet-5-5" },
           },
         }
       : {}),
@@ -363,11 +363,11 @@ async function runTurn(
 }
 
 for (const [name, gateway, fastMode, expected, echoedTier] of [
-  ["gateway fast without tier echo", true, true, 0.6],
-  ["direct key fast with tier echo", false, true, 0.6],
-  ["gateway standard", true, false, 0.3],
-  ["direct standard with priority default", false, false, 0.6, "priority"],
-  ["direct standard with flex default", false, false, 0.15, "flex"],
+  ["gateway fast without tier echo", true, true, 0.44],
+  ["direct key fast with tier echo", false, true, 0.44],
+  ["gateway standard", true, false, 0.22],
+  ["direct standard with priority default", false, false, 0.44, "priority"],
+  ["direct standard with flex default", false, false, 0.11, "flex"],
 ] as const) {
   test(`Astra records the billed price: ${name}`, async () => {
     const { rows, payloads } = await runTurn(

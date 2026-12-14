@@ -462,6 +462,10 @@ export function createVoiceController(deps: VoiceControllerDeps): VoiceControlle
     const working = tasks.filter((task) => task.state === "working");
     const waiting = tasks.find((task) => task.state === "awaiting_approval" || task.state === "held");
     const busy = turn !== null || state === "thinking" || working.length > 0;
+    if (waiting?.state === "held" && turn !== null) {
+      const line = turnLine();
+      if (line) return { text: line, taskRef: null, busy };
+    }
     if (waiting)
       return {
         text: waiting.state === "held" ? words.held(waiting.title) : words.approval(waiting.title),

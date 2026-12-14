@@ -1250,7 +1250,7 @@ test("cron runtime create and patch retain ownership gates and refuse unavailabl
 test("scheduled runtime is refused before execution when its model is no longer enabled, including credential resumes", async () => {
   const { built } = setup();
   built.config.setApprovedHarnesses(["mock"]);
-  built.config.setWebuiModels("org:default-org", ["gpt-6-astra"]);
+  built.config.setWebuiModels("org:default-org", ["gpt-6.3-astra"]);
   await built.config.flushScope("org:default-org");
   for (const surface of ["cron", "keychain-ask"]) {
     const result = await built.app.turn({
@@ -1277,7 +1277,7 @@ test("queued cron rechecks its runtime after admission and preserves the overrid
     assert.equal(result.run.request.model, "claude-sonnet-5-5");
     assert.equal(result.run.request.harness, "mock");
     assert.equal(result.run.request.fastMode, false);
-    built.config.setWebuiModels("org:default-org", ["gpt-6-astra"]);
+    built.config.setWebuiModels("org:default-org", ["gpt-6.3-astra"]);
     await built.config.flushScope("org:default-org");
     return result;
   });

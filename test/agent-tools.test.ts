@@ -3117,7 +3117,7 @@ test("runtime persists its decision before terminating and blocks later effects"
   const persisted = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const choice = { harnessId: "pi" as const, modelId: "gpt-6-astra" };
+  const choice = { harnessId: "pi" as const, modelId: "gpt-6.3-astra" };
   const ref: ToolContextRef = {
     current: { ...fakeToolContext(), runtime: async () => ({ ok: true, handoff: { choice, lifetime: "task" } }) },
     scopeLabel: "personal:U1",
@@ -3154,7 +3154,7 @@ test("runtime persistence failure does not latch a handoff", async () => {
       ...fakeToolContext(),
       runtime: async () => ({
         ok: true,
-        handoff: { choice: { harnessId: "pi", modelId: "gpt-6-astra" }, lifetime: "task" },
+        handoff: { choice: { harnessId: "pi", modelId: "gpt-6.3-astra" }, lifetime: "task" },
       }),
     },
     scopeLabel: "personal:U1",

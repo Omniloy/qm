@@ -17,7 +17,7 @@ test("native Auto is model and harness specific, while legacy auto remains valid
       harnessId === "pi" ? null : "effort_not_supported",
     );
   }
-  for (const modelId of ["gpt-6-astra", "codex/gpt-5.4", "claude-haiku-4-5", "openrouter/auto"])
+  for (const modelId of ["gpt-6.3-astra", "codex/gpt-5.4", "claude-haiku-4-5", "openrouter/auto"])
     assert.equal(validateRuntimeChoice({ harnessId: "pi", modelId, effortLevel: "adaptive" }), "effort_not_supported");
   assert.deepEqual(safeModelMetadata(adaptiveId)?.effortLevelsByHarness.pi, thinkingLevelsForHarness("pi", adaptiveId));
 });
@@ -195,14 +195,14 @@ test("runtime scope writes and turn dispatch reject unsupported modes without ch
     assert.equal(resolveRuntimeChoice(config, "org:default-org", "personal:test", active).effortLevel, effort);
   }
   assert.deepEqual(
-    await service(claims, active, { action: "set", effort: "adaptive", model: "gpt-6-astra", lifetime: "scope" }),
+    await service(claims, active, { action: "set", effort: "adaptive", model: "gpt-6.3-astra", lifetime: "scope" }),
     { ok: false, error: "effort_not_supported" },
   );
   assert.equal(config.getRuntimeSelection("personal:test")?.effortLevel, "default");
   assert.throws(
     () =>
       resolveRuntimeChoice(config, "org:default-org", "personal:test", active, {
-        modelId: "gpt-6-astra",
+        modelId: "gpt-6.3-astra",
         effortLevel: "adaptive",
       }),
     /not supported/,

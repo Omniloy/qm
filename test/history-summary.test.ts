@@ -110,7 +110,7 @@ test("compaction propagates transport failures and rejects empty output", async 
   );
 });
 
-for (const modelId of ["gpt-6-astra", "claude-opus-5-5", "gpt-4.1"]) {
+for (const modelId of ["gpt-6.3-astra", "claude-opus-5-5", "gpt-4.1"]) {
   test(`compaction enables low reasoning only when supported by ${modelId}`, async () => {
     const summaryModel = getRequiredModel(modelId);
     await summarizeHistory([], summaryModel, (_model, _context, options) => {
@@ -143,11 +143,11 @@ test("Astra compaction serializes a supported reasoning effort through the provi
       headers: { "content-type": "text/event-stream" },
     });
   }) as typeof fetch;
-  const result = await summarizeHistory([], getRequiredModel("gpt-6-astra"), (model, context, options) =>
+  const result = await summarizeHistory([], getRequiredModel("gpt-6.3-astra"), (model, context, options) =>
     runtime.streamSimple(model, context, { ...options, transport: "sse", maxRetries: 0 }),
   );
   assert.equal(result, summary);
   assert.ok(request, "compaction must reach the provider's HTTP transport");
-  assert.equal(request.model, "gpt-6-astra");
+  assert.equal(request.model, "gpt-6.3-astra");
   assert.equal(request.reasoning?.effort, "low");
 });

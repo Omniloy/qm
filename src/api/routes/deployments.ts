@@ -26,6 +26,7 @@ import { FRAME_SESSION_COOKIE, portalSession, portalSessionFrom } from "../../de
 import { EMBED_ANCESTORS_HINT, parseEmbedAncestors } from "../../deploy/embed-ancestors.ts";
 import { proxyHeaders } from "../../util/http-proxy.ts";
 import { appSubdomainOrigin, isAppHostLabel } from "../../deploy/deploy-store.ts";
+import { ownsPersonalScope } from "../../directory/person.ts";
 
 function deploymentProxyAgent(port?: number): { agent?: SocksProxyAgent } {
   if (port === undefined) return {};
@@ -855,6 +856,8 @@ export async function proxyDeploymentSubdomain(ctx: BaseCtx): Promise<boolean> {
   if (!session && sessionSecret && embedAncestors.length) {
     session = portalSessionFrom(req.headers.cookie, FRAME_SESSION_COOKIE, sessionSecret);
   }
+  const recheck = session?.sid !== undefined && !(await deps.portalSessions?.active(session.sid));
+  if (recheck) session = null;
   const sub = session?.sub;
   if (embedAncestors.length) res.setHeader("content-security-policy", frameAncestorsDirective(embedAncestors));
   if (!isPublic && (!sessionSecret || !loginUrl)) {
@@ -864,7 +867,10 @@ export async function proxyDeploymentSubdomain(ctx: BaseCtx): Promise<boolean> {
   if (!sub && !isPublic) {
     const qs = url.searchParams.toString();
     const returnTo = `https://${rawHost}${safePathname}?${qs ? `${qs}&` : ""}dpl_signin=1`;
-    const signIn = `${loginUrl}${deps.deployAppsLoginPath ?? "/auth/login"}?returnTo=${encodeURIComponent(returnTo)}`;
+    const loginPath = deps.deployAppsLoginPath ?? "/auth/login";
+    const signIn = recheck
+      ? `${loginUrl}/auth/session/check?login=${encodeURIComponent(loginPath)}&returnTo=${encodeURIComponent(returnTo)}`
+      : `${loginUrl}${loginPath}?returnTo=${encodeURIComponent(returnTo)}`;
     if (!wantsHtml) {
       sendJson(res, 401, { error: "unauthorized", message: "sign-in required", loginUrl: signIn });
     } else if (signInAttempted) {
@@ -892,7 +898,7 @@ export async function proxyDeploymentSubdomain(ctx: BaseCtx): Promise<boolean> {
       if (
         deps.identity?.deactivationSource(sub) !== "manual" &&
         (await app.deploymentGrantees(deployment.id)).some(
-          (grant) => grant.scope === scopeId("personal", sub.trim().toLowerCase()) && grant.permission === "read",
+          (grant) => ownsPersonalScope(sub, grant.scope) && grant.permission === "read",
         )
       )
         authenticatedPermission = "read";
@@ -1555,7 +1561,7 @@ export async function getDeploymentShares(ctx: ApiCtx): Promise<void> {
   if (!capability) return sendJson(res, 403, { error: "forbidden" });
   const deployment = await app.getDeployment(params.id!);
   if (!deployment) return sendJson(res, 404, { error: "not_found" });
-  if (deployment.ownerScopeId !== `personal:${capability.actorId}`)
+  if (!ownsPersonalScope(capability.actorId, deployment.ownerScopeId))
     return sendJson(res, 403, { error: "forbidden", message: "Only the owner can edit app permissions." });
   return sendJson(res, 200, {
     public: deployment.public === true,

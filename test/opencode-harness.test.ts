@@ -562,7 +562,7 @@ test("OpenCode includes steered PDF and extracted documents without copying echo
 
 for (const [modelId, fastMode, expected] of [
   ["claude-opus-5-5", true, { speed: "fast" }],
-  ["gpt-6.1-sol", true, { serviceTier: "priority" }],
+  ["gpt-6.2-sol", true, { serviceTier: "priority" }],
   ["claude-opus-5-5", false, {}],
   ["claude-sonnet-5-5", true, {}],
   ["unknown-model", true, {}],
@@ -610,7 +610,7 @@ test("OpenCode child requests inherit fast mode and a reused runtime honors swit
       if (req.method === "POST" && message) {
         await readBody(req);
         const options = [];
-        for (const model of ["gpt-6.1-sol", "claude-sonnet-5-5"]) {
+        for (const model of ["gpt-6.2-sol", "claude-sonnet-5-5"]) {
           const context = await fetch(process.env.OPENCODE_BRIDGE_URL + "/session/ses_child/context?model=" + model, {
             headers: { authorization: "Bearer " + process.env.OPENCODE_BRIDGE_SECRET },
           }).then(r => r.json());

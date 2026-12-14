@@ -47,14 +47,14 @@ test("every web-ui-enabled model passes the web-turn model gate (no 403 for an o
   }
 });
 
-test("regression: gpt-6.1-sol is web-ui-enabled (the reported 403)", () => {
-  assert.ok(DEFAULT_WEBUI_MODEL_IDS.includes("gpt-6.1-sol"));
-  assert.equal(validateWebTurnModelOptions({ model: "gpt-6.1-sol" }, null), null);
+test("regression: gpt-6.2-sol is web-ui-enabled (the reported 403)", () => {
+  assert.ok(DEFAULT_WEBUI_MODEL_IDS.includes("gpt-6.2-sol"));
+  assert.equal(validateWebTurnModelOptions({ model: "gpt-6.2-sol" }, null), null);
 });
 
-test("gpt-6-astra is offered with its published context, output ceiling, and rates", () => {
-  const model = resolveModel("gpt-6-astra");
-  assert.ok(model, "gpt-6-astra must resolve");
+test("gpt-6.3-astra is offered with its published context, output ceiling, and rates", () => {
+  const model = resolveModel("gpt-6.3-astra");
+  assert.ok(model, "gpt-6.3-astra must resolve");
   assert.equal(model.provider, "openai");
   assert.equal(model.contextWindow, 1_050_000);
   assert.equal(model.maxTokens, 128_000);
@@ -65,13 +65,13 @@ test("gpt-6-astra is offered with its published context, output ceiling, and rat
       cacheRead: model.cost.cacheRead,
       cacheWrite: model.cost.cacheWrite,
     },
-    { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+    { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
   );
   assert.deepEqual((model.cost as { tiers?: unknown }).tiers, [
-    { inputTokensAbove: 272_000, input: 20, output: 75, cacheRead: 2, cacheWrite: 25 },
+    { inputTokensAbove: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 },
   ]);
-  assert.ok(DEFAULT_WEBUI_MODEL_IDS.includes("gpt-6-astra"));
-  assert.equal(validateWebTurnModelOptions({ model: "gpt-6-astra" }, null), null);
+  assert.ok(DEFAULT_WEBUI_MODEL_IDS.includes("gpt-6.3-astra"));
+  assert.equal(validateWebTurnModelOptions({ model: "gpt-6.3-astra" }, null), null);
 });
 
 test("Opus 5.5 inherits adaptive thinking without off, with its own rates and limits", () => {
@@ -129,9 +129,9 @@ test("FAST_MODE_MODEL_IDS derives from the registry — the web-ui client reads 
 
 test("exposure is provider-key-aware: a model whose provider is unconfigured is not serviceable", () => {
   const noOpenai = { anthropic: true, openai: false, openrouter: false };
-  assert.equal(modelServiceable("gpt-6.1-sol", noOpenai), false);
+  assert.equal(modelServiceable("gpt-6.2-sol", noOpenai), false);
   assert.equal(modelServiceable("claude-opus-4-8", noOpenai), true);
-  assert.deepEqual(serviceableModelIds(["claude-opus-4-8", "gpt-6.1-sol"], noOpenai), ["claude-opus-4-8"]);
+  assert.deepEqual(serviceableModelIds(["claude-opus-4-8", "gpt-6.2-sol"], noOpenai), ["claude-opus-4-8"]);
 });
 
 test("provider-key gating applies only to key-authed harnesses (no over-hiding on CLI-auth harnesses)", () => {
@@ -163,17 +163,17 @@ test("provider-key gating applies only to key-authed harnesses (no over-hiding o
 
 test("web-turn gate refuses a keyless model cleanly, accepts it once the provider is configured", () => {
   const noOpenai = { anthropic: true, openai: false, openrouter: false };
-  const refused = validateWebTurnModelOptions({ model: "gpt-6.1-sol" }, null, noOpenai);
+  const refused = validateWebTurnModelOptions({ model: "gpt-6.2-sol" }, null, noOpenai);
   assert.match(refused ?? "", /provider isn't configured/);
   assert.equal(
-    validateWebTurnModelOptions({ model: "gpt-6.1-sol" }, null, { anthropic: true, openai: true, openrouter: false }),
+    validateWebTurnModelOptions({ model: "gpt-6.2-sol" }, null, { anthropic: true, openai: true, openrouter: false }),
     null,
   );
 });
 
 test("fast-mode support is registry-driven", () => {
   assert.equal(modelSupportsFastMode("claude-opus-4-8"), true);
-  assert.equal(modelSupportsFastMode("gpt-6.1-sol"), true);
+  assert.equal(modelSupportsFastMode("gpt-6.2-sol"), true);
   assert.equal(modelSupportsFastMode(undefined), false);
   assert.equal(modelSupportsFastMode("nonexistent-model"), false);
 });

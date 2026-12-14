@@ -8,7 +8,7 @@ import { isCustomModelId, resolveCustomModel } from "./custom-providers.ts";
 const getModel = getBuiltinModel as unknown as (provider: string, id: string) => Model<Api> | undefined;
 
 export const DEFAULT_AGENT_MODEL_ID = "claude-opus-5-5";
-export const DEFAULT_CODEX_MODEL_ID = "gpt-6.1-sol";
+export const DEFAULT_CODEX_MODEL_ID = "gpt-6.2-sol";
 /**
  * pi-ai's ChatGPT-subscription provider: the same model ids as "openai",
  * served from the Codex backend and authenticated with a ChatGPT OAuth
@@ -169,9 +169,9 @@ export const MODEL_REGISTRY: readonly ModelEntry[] = [
   },
   { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", fastMode: false, webui: true, base: true, auxiliary: true },
   {
-    id: "gpt-6.1-sol",
-    buttonLabel: "6.1 Sol",
-    name: "GPT-6.1 Sol",
+    id: "gpt-6.2-sol",
+    buttonLabel: "6.2 Sol",
+    name: "GPT-6.2 Sol",
     fastMode: true,
     webui: true,
     base: true,
@@ -203,19 +203,20 @@ export const MODEL_REGISTRY: readonly ModelEntry[] = [
     },
   },
   {
-    id: "gpt-6-astra",
+    id: "gpt-6.3-astra",
     buttonLabel: "Astra",
-    name: "GPT-6 Astra",
+    name: "GPT-6.3 Astra",
     fastMode: true,
     webui: true,
     base: true,
     clone: {
       ...GPT_6_CLONE,
-      input: 10,
-      output: 50,
-      cacheRead: 1,
-      cacheWrite: 12.5,
-      tiers: [{ inputTokensAbove: 272_000, input: 20, output: 75, cacheRead: 2, cacheWrite: 25 }],
+      thinkingLevelMap: { off: null, minimal: null, max: "max" },
+      input: 8,
+      output: 40,
+      cacheRead: 0.4,
+      cacheWrite: 10,
+      tiers: [{ inputTokensAbove: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 }],
     },
   },
   {
@@ -238,10 +239,13 @@ export const MODEL_REGISTRY: readonly ModelEntry[] = [
 ];
 
 const RETIRED_MODEL_SUCCESSORS: ReadonlyMap<string, string> = new Map([
-  ["gpt-5.6-sol", "gpt-6.1-sol"],
-  ["gpt-5.6-terra", "gpt-6.1-sol"],
+  ["gpt-6.1-sol", "gpt-6.2-sol"],
+  ["gpt-6-astra", "gpt-6.3-astra"],
+  ["gpt-6.2-astra", "gpt-6.3-astra"],
+  ["gpt-5.6-sol", "gpt-6.2-sol"],
+  ["gpt-5.6-terra", "gpt-6.2-sol"],
   ["gpt-5.6-luna", "gpt-6-luna"],
-  ["gpt-6-sol", "gpt-6.1-sol"],
+  ["gpt-6-sol", "gpt-6.2-sol"],
   ["claude-sonnet-5", "claude-sonnet-5-5"],
   ["claude-opus-5", "claude-opus-5-5"],
   ["claude-fable-5", "claude-fable-5-1"],

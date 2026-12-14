@@ -12,7 +12,7 @@ import type { SessionEntry } from "../src/types.ts";
 const ORG = "org:default-org";
 const SCOPE = "personal:alice";
 const fallback: RuntimeChoice = { harnessId: "pi", modelId: "claude-opus-5-5" };
-const category: RuntimeChoice = { harnessId: "pi", modelId: "gpt-6-astra", effortLevel: "low", fastMode: true };
+const category: RuntimeChoice = { harnessId: "pi", modelId: "gpt-6.3-astra", effortLevel: "low", fastMode: true };
 
 function setup() {
   const config = createMemoryConfigStore("default-org");
@@ -58,10 +58,10 @@ test("each purpose ignores conversation overrides and explicit fields including 
       fastMode: false,
     });
     assert.deepEqual(
-      resolveRuntimeChoice(config, ORG, SCOPE, fallback, { modelId: "gpt-6.1-sol", effortLevel: "high" }, purpose),
+      resolveRuntimeChoice(config, ORG, SCOPE, fallback, { modelId: "gpt-6.2-sol", effortLevel: "high" }, purpose),
       {
         ...category,
-        modelId: "gpt-6.1-sol",
+        modelId: "gpt-6.2-sol",
         effortLevel: "high",
       },
     );
@@ -80,12 +80,12 @@ test("durable purpose defaults refresh between child followups", async () => {
     await resolveRuntimeChoiceDurable(reader, ORG, SCOPE, fallback, undefined, undefined, "subagent"),
     category,
   );
-  await writer.setPurposeRuntime("subagent", { ...category, modelId: "gpt-6.1-sol" });
+  await writer.setPurposeRuntime("subagent", { ...category, modelId: "gpt-6.2-sol" });
   assert.deepEqual(
     await resolveRuntimeChoiceDurable(reader, ORG, SCOPE, fallback, { fastMode: false }, undefined, "subagent"),
     {
       ...category,
-      modelId: "gpt-6.1-sol",
+      modelId: "gpt-6.2-sol",
       fastMode: false,
     },
   );
@@ -142,7 +142,7 @@ test("runtime get and inherit use job execution defaults, and handoffs survive r
   const handoff = await service(
     claims,
     { ...category, ...explicit },
-    { action: "set", model: "gpt-6.1-sol" },
+    { action: "set", model: "gpt-6.2-sol" },
     undefined,
     false,
     undefined,
@@ -161,7 +161,7 @@ test("runtime get and inherit use job execution defaults, and handoffs survive r
   assert.deepEqual(resolveRuntimeChoice(config, ORG, SCOPE, fallback, restored, "cron"), {
     ...category,
     ...explicit,
-    modelId: "gpt-6.1-sol",
+    modelId: "gpt-6.2-sol",
   });
   assert.equal(recoveredRuntime(entries, "another-run", "alice"), undefined);
   assert.deepEqual(resolveRuntimeChoice(config, ORG, SCOPE, fallback, undefined, "cron"), category);
@@ -205,7 +205,7 @@ test("configured categories remain selectable outside the conversation picker wi
   const denied = await service(
     claims,
     category,
-    { action: "set", model: "gpt-6.1-sol" },
+    { action: "set", model: "gpt-6.2-sol" },
     undefined,
     false,
     undefined,

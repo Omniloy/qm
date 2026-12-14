@@ -26,6 +26,7 @@ export class TitleRejected extends Error {
 }
 
 export type TurnFailurePayload = { kind: "turn_failure"; message: string; runId?: string };
+export type ModelAccountFallbackPayload = { kind: "model_account_fallback"; message: string };
 
 const GENERIC_TURN_FAILURE = "That turn failed and couldn't be completed. The details are in the operator error log.";
 
@@ -43,13 +44,17 @@ const USAGE_LIMIT_CODE = /model_cooldown|usage_limit_reached/;
 const RATE_LIMIT_CODE = /rate_limit_error|API error \(429\)/;
 const BILLING_CODE = /insufficient_quota|billing_hard_limit/;
 const SUBSCRIPTION_LIMIT = /usage limit|hit your (?:\w+ )?limit/i;
+const CODEX_USAGE_MESSAGE = /\bCodex(?: (?:error|response failed))?:.*usage limit|\bChatGPT usage limit/i;
 const TRANSIENT_RESET_MS = 60_000;
+const MAX_DATE_MS = 8.64e15;
 
 function resetAtFrom(text: string, now: number): number | undefined {
   const at = /(?:resets_at\W{0,3}|limit reached\|)(\d{9,})/.exec(text)?.[1];
-  if (at) return Number(at) * 1000;
   const inSeconds = /(?:resets_in_seconds|reset_seconds)\W{0,3}(\d+)/.exec(text)?.[1];
-  return inSeconds ? now + Number(inSeconds) * 1000 : undefined;
+  const inMinutes = /\btry again in ~?(\d+) min(?:utes?)?\b/i.exec(text)?.[1];
+  const delayMs = inSeconds ? Number(inSeconds) * 1000 : Number(inMinutes) * 60_000;
+  const reset = at ? Number(at) * 1000 : now + delayMs;
+  return Number.isFinite(reset) && reset <= MAX_DATE_MS ? reset : undefined;
 }
 
 function providerFrom(text: string): string | undefined {
@@ -60,7 +65,10 @@ function providerFrom(text: string): string | undefined {
 
 export function providerLimit(err: unknown, fallbackModel?: string, now = Date.now()): ProviderLimit | null {
   const text = err instanceof Error ? err.message : String(err);
-  const usage = USAGE_LIMIT_CODE.test(text);
+  const usage =
+    USAGE_LIMIT_CODE.test(text) ||
+    CODEX_USAGE_MESSAGE.test(text) ||
+    (fallbackModel?.startsWith("codex/") === true && SUBSCRIPTION_LIMIT.test(text));
   if (!usage && (!RATE_LIMIT_CODE.test(text) || BILLING_CODE.test(text))) return null;
   const model = /for model ([\w:/-]+(?:\.[\w:/-]+)*)/.exec(text)?.[1] ?? fallbackModel;
   const viaCodexProxy = /model_cooldown|via provider codex/.test(text);
@@ -72,7 +80,7 @@ export function providerLimit(err: unknown, fallbackModel?: string, now = Date.n
     viaCodexProxy,
     ...(provider ? { provider } : {}),
     ...(model ? { model } : {}),
-    ...(provider === "OpenAI" && (viaCodexProxy || /plan_type/.test(text))
+    ...(provider === "OpenAI" && (viaCodexProxy || /plan_type/.test(text) || CODEX_USAGE_MESSAGE.test(text))
       ? { subscription: "the connected ChatGPT subscription" }
       : {}),
     ...(resetAt ? { resetAt } : {}),
@@ -106,10 +114,33 @@ export function providerLimitMessage(limit: ProviderLimit, now = Date.now()): st
   return `${head} Try again later or pick another model.`;
 }
 
+export function personalUsageLimitMessage(
+  limit: ProviderLimit,
+  authentication: "codex" | "claude" | "api",
+  now = Date.now(),
+): string {
+  const account = {
+    codex: "your personal ChatGPT / Codex account",
+    claude: "your personal Claude account",
+    api: `your personal ${limit.provider ? `${limit.provider} ` : ""}API key`,
+  }[authentication];
+  const model = limit.model?.replace(/^codex\//, "");
+  const head = `You've reached the usage limit on ${account}${model ? ` for ${model}` : ""}.`;
+  if (limit.resetAt && limit.resetAt > now)
+    return `${head} Access is expected to reset ${resetsIn(limit.resetAt - now)} (${utcLabel(limit.resetAt)}).`;
+  if (limit.resetText) return `${head} Access resets ${limit.resetText}.`;
+  return `${head} QM couldn't determine the reset time. Check your account's usage page for the latest limit.`;
+}
+
+export function personalUsageLimitError(message: string, cause: unknown): NonRetryableTurnError {
+  return new ProviderLimitError(message, { cause });
+}
+
 export async function settleProviderLimit(
   err: unknown,
   opts: { model?: string; codexProxy?: CodexProxy },
 ): Promise<unknown> {
+  if (err instanceof ProviderLimitError) return err;
   const limit = providerLimit(err, opts.model);
   if (!limit) return err;
   const resetAt =
@@ -147,6 +178,7 @@ export function credentialRejected(err: unknown): boolean {
 }
 
 export function turnFailureMessage(err: unknown): string {
+  if (err instanceof ProviderLimitError) return err.message;
   const limit = providerLimit(err);
   if (limit) return providerLimitMessage(limit);
   return err instanceof NonRetryableTurnError && err.message.trim() ? err.message : GENERIC_TURN_FAILURE;

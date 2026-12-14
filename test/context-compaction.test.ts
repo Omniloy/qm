@@ -1067,7 +1067,7 @@ test("runtime handoff continues once with saved results under the original run a
   const base = createMockHarness();
   const seen: import("../src/harness/harness.ts").HarnessTurnInput[] = [];
   let resets = 0;
-  const choice = { harnessId: "pi" as const, modelId: "gpt-6-astra", effortLevel: "high", fastMode: false };
+  const choice = { harnessId: "pi" as const, modelId: "gpt-6.3-astra", effortLevel: "high", fastMode: false };
   const harness: Harness = {
     ...base,
     turns: {
@@ -1125,7 +1125,7 @@ test("runtime handoff cannot restart a stopped task", async () => {
         return {
           reply: "",
           stopped: true,
-          runtimeHandoff: { choice: { harnessId: "pi", modelId: "gpt-6-astra" }, lifetime: "task" },
+          runtimeHandoff: { choice: { harnessId: "pi", modelId: "gpt-6.3-astra" }, lifetime: "task" },
         };
       },
     },
@@ -1137,7 +1137,7 @@ test("runtime handoff cannot restart a stopped task", async () => {
 
 test("a retry restores a committed runtime decision after reset crashes, without replaying the selection", async () => {
   const base = createMockHarness();
-  const choice = { harnessId: "pi" as const, modelId: "gpt-6-astra" };
+  const choice = { harnessId: "pi" as const, modelId: "gpt-6.3-astra" };
   let calls = 0;
   const harness: Harness = {
     ...base,
@@ -1184,7 +1184,7 @@ test("only a cron automation receives task-runtime authority and each fire start
     turns: {
       ...base.turns,
       runTurn: async (input) => {
-        if (input.runtime?.modelId === "gpt-6-astra") {
+        if (input.runtime?.modelId === "gpt-6.3-astra") {
           resumed++;
           return { reply: "handled" };
         }
@@ -1235,8 +1235,8 @@ test("only a cron automation receives task-runtime authority and each fire start
 
 test("cron and loop dispatch use purpose defaults while task handoffs and later fires stay isolated", async () => {
   const base = createMockHarness();
-  const category = { harnessId: "pi" as const, modelId: "gpt-6-astra", effortLevel: "low", fastMode: true };
-  const handoff = { ...category, modelId: "gpt-6.1-sol", fastMode: false };
+  const category = { harnessId: "pi" as const, modelId: "gpt-6.3-astra", effortLevel: "low", fastMode: true };
+  const handoff = { ...category, modelId: "gpt-6.2-sol", fastMode: false };
   const seen: import("../src/harness/harness.ts").RuntimeChoice[] = [];
   const adapter: Harness = {
     ...base,
@@ -1286,7 +1286,7 @@ test("cron and loop dispatch use purpose defaults while task handoffs and later 
 
 test("human child continuations respect non-fast category defaults", async () => {
   const base = createMockHarness();
-  const category = { harnessId: "pi" as const, modelId: "gpt-6-astra", effortLevel: "low", fastMode: false };
+  const category = { harnessId: "pi" as const, modelId: "gpt-6.3-astra", effortLevel: "low", fastMode: false };
   const seen: unknown[] = [];
   const adapter: Harness = {
     ...base,
@@ -1330,8 +1330,8 @@ test("human child continuations respect non-fast category defaults", async () =>
 
 test("verified swarm workers use category defaults instead of copied parent choices, retaining unset behavior and handoffs", async () => {
   const inherited = { harnessId: "pi" as const, modelId: "claude-opus-5-5", effortLevel: "high", fastMode: true };
-  const category = { harnessId: "pi" as const, modelId: "gpt-6-astra", effortLevel: "low", fastMode: false };
-  const handoff = { ...category, modelId: "gpt-6.1-sol" };
+  const category = { harnessId: "pi" as const, modelId: "gpt-6.3-astra", effortLevel: "low", fastMode: false };
+  const handoff = { ...category, modelId: "gpt-6.2-sol" };
   for (const configured of [false, true]) {
     const f = await swarmFixture({
       runtime: {

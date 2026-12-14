@@ -44,8 +44,8 @@ test("responsive spine defaults off and its cohort is independent of subagent ac
 
 test("retired feature records are not offered as configurable flags", async () => {
   const backing = createMemoryMap<FeatureFlagRecord>();
-  await backing.put("command_scoped_credentials", {
-    featureName: "command_scoped_credentials",
+  await backing.put("voice_assistant", {
+    featureName: "voice_assistant",
     enabledScopes: ["channel:C1"],
     updatedAt: 1,
     updatedBy: "admin",
@@ -56,14 +56,4 @@ test("retired feature records are not offered as configurable flags", async () =
     (await store.list()).map((row) => row.featureName),
     ["inbox_loops"],
   );
-});
-
-test("the voice assistant defaults off and is enabled per person or for the whole org", async () => {
-  const store = createFeatureFlagStore(createMemoryMap<FeatureFlagRecord>());
-  assert.equal(await store.enabled("voice_assistant", "personal:U1"), false);
-  await store.setEnabled("voice_assistant", "personal:U1", true, "admin");
-  assert.equal(await store.enabled("voice_assistant", "personal:U1"), true);
-  assert.equal(await store.enabled("voice_assistant", "personal:U2"), false);
-  await store.setEnabled("voice_assistant", "org:default-org", true, "admin");
-  assert.equal(await store.enabled("voice_assistant", "personal:U2"), true);
 });

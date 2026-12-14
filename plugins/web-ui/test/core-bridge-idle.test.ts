@@ -5,6 +5,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import type { AssistantMessage, Model, Api } from "@earendil-works/pi-ai";
 import {
   makeRunResumeStreamFn,
+  entriesToMessages,
   pollRun,
   setClock,
   RUN_IDLE_MS,
@@ -13,6 +14,21 @@ import {
 } from "../src/core-bridge.ts";
 
 const MODEL = { id: "m", api: "anthropic", provider: "anthropic" } as unknown as Model<Api>;
+
+test("a company account switch is a transcript notice and not an assistant failure", () => {
+  const messages = entriesToMessages([
+    {
+      type: "system",
+      seq: 1,
+      parentSeq: null,
+      createdAt: 123,
+      payload: { kind: "model_account_fallback", message: "This turn switched to the company account." },
+    },
+  ]);
+  assert.deepEqual(messages, [
+    { role: "model-account-fallback", content: "This turn switched to the company account.", timestamp: 123 },
+  ]);
+});
 
 function blankAssistant(): AssistantMessage {
   return {
@@ -406,7 +422,7 @@ test("a provider-limit failure shows its authored reason live, while an unmarked
   setClock(() => 1_000_000);
   instantSleep();
   const reason =
-    "You've reached the OpenAI usage limit for gpt-6.1-sol on the connected ChatGPT subscription. Try again later or pick another model.";
+    "You've reached the OpenAI usage limit for gpt-6.2-sol on the connected ChatGPT subscription. Try again later or pick another model.";
   stubRuns([{ status: "failed", result: { status: "failed", refusalKind: "provider_limit", reason }, partial: "" }]);
   const marked = createAssistantMessageEventStream();
   await pollRun(marked, blankAssistant(), "run-provider-limit", freshAcc(1_000_000));

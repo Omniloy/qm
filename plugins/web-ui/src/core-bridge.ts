@@ -1764,6 +1764,12 @@ export interface HistorySystemNote {
   timestamp?: number;
 }
 
+export interface ModelAccountFallbackNote {
+  role: "model-account-fallback";
+  content: string;
+  timestamp: number;
+}
+
 export interface HistoryApprovalDecision {
   role: "approval-decision";
   requestId?: string;
@@ -2139,7 +2145,16 @@ export function entriesToMessages(entries: SessionEntry[], model?: Model<Api>): 
         continue;
       }
       const failure = e.payload as { kind?: string; message?: string } | null;
-      if (failure?.kind === "turn_failure" && typeof failure.message === "string" && failure.message) {
+      if (failure?.kind === "model_account_fallback" && typeof failure.message === "string") {
+        spillHeldPosts();
+        flushWork("", e.createdAt);
+        const note: ModelAccountFallbackNote = {
+          role: "model-account-fallback",
+          content: failure.message,
+          timestamp: e.createdAt,
+        };
+        out.push(note as unknown as AgentMessage);
+      } else if (failure?.kind === "turn_failure" && typeof failure.message === "string" && failure.message) {
         spillHeldPosts();
         flushWork("", e.createdAt);
         const msg: AssistantMessage = {

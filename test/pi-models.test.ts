@@ -45,12 +45,12 @@ test("selectable models span providers (multi-provider is wired)", () => {
 });
 
 test("codex subscription ids stay namespaced inside QM and bare toward the provider", () => {
-  assert.equal(codexSubscriptionModelId("gpt-6.1-sol"), "codex/gpt-6.1-sol");
-  assert.equal(codexSubscriptionModelId("codex/gpt-6.1-sol"), "codex/gpt-6.1-sol");
-  assert.equal(codexProviderModelId("codex/gpt-6.1-sol"), "gpt-6.1-sol");
-  assert.equal(codexProviderModelId("gpt-6.1-sol"), "gpt-6.1-sol");
-  const subscription = getRequiredModel("codex/gpt-6.1-sol");
-  assert.equal(subscription.id, "codex/gpt-6.1-sol");
+  assert.equal(codexSubscriptionModelId("gpt-6.2-sol"), "codex/gpt-6.2-sol");
+  assert.equal(codexSubscriptionModelId("codex/gpt-6.2-sol"), "codex/gpt-6.2-sol");
+  assert.equal(codexProviderModelId("codex/gpt-6.2-sol"), "gpt-6.2-sol");
+  assert.equal(codexProviderModelId("gpt-6.2-sol"), "gpt-6.2-sol");
+  const subscription = getRequiredModel("codex/gpt-6.2-sol");
+  assert.equal(subscription.id, "codex/gpt-6.2-sol");
   assert.equal(String(subscription.provider), "openai-codex");
   assert.equal(getRequiredModel(codexProviderModelId(subscription.id)).provider, "openai");
 });
@@ -62,12 +62,12 @@ test("unknown models are not silently accepted", () => {
 
 test("native harnesses reject cross-provider pins and choose their own defaults", () => {
   assert.equal(modelSupportedByHarness("claude-opus-4-8", "claude"), true);
-  assert.equal(modelSupportedByHarness("gpt-6.1-sol", "claude"), false);
-  assert.equal(modelSupportedByHarness("gpt-6.1-sol", "codex"), true);
+  assert.equal(modelSupportedByHarness("gpt-6.2-sol", "claude"), false);
+  assert.equal(modelSupportedByHarness("gpt-6.2-sol", "codex"), true);
   assert.equal(modelSupportedByHarness("claude-opus-4-8", "codex"), false);
   assert.equal(modelSupportedByHarness("claude-future-9", "claude"), true);
   assert.equal(modelSupportedByHarness("gpt-future-9", "codex"), true);
-  assert.equal(defaultModelForHarness("codex", "claude-opus-4-8"), "gpt-6.1-sol");
+  assert.equal(defaultModelForHarness("codex", "claude-opus-4-8"), "gpt-6.2-sol");
 });
 
 test("pi is offered OpenAI, the Claude harness is offered Anthropic, and neither crosses", () => {
@@ -75,7 +75,7 @@ test("pi is offered OpenAI, the Claude harness is offered Anthropic, and neither
     assert.equal(modelSelectableForHarness(claudeModel, "pi"), false, `${claudeModel} must not be offered for pi`);
     assert.equal(modelSelectableForHarness(claudeModel, "claude"), true, `${claudeModel} belongs to claude`);
   }
-  for (const openaiModel of ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"]) {
+  for (const openaiModel of ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]) {
     assert.equal(modelSelectableForHarness(openaiModel, "pi"), true, `${openaiModel} must be offered for pi`);
     assert.equal(modelSelectableForHarness(openaiModel, "claude"), false, `${openaiModel} is not a claude model`);
   }
@@ -104,7 +104,7 @@ test("the default base model follows the providers a deployment can actually bil
     );
   }
   assert.equal(defaultModelForHarness("pi", undefined, onlyProvider("openrouter")), "openrouter/auto");
-  assert.equal(defaultModelForHarness("pi", undefined, onlyProvider("openai")), "gpt-6.1-sol");
+  assert.equal(defaultModelForHarness("pi", undefined, onlyProvider("openai")), "gpt-6.2-sol");
 });
 
 test("provider-blind callers and explicit pins keep the shipped default", () => {
@@ -124,7 +124,7 @@ test("provider-blind callers and explicit pins keep the shipped default", () => 
 
 test("a provider that cannot serve a harness has no default model for it", () => {
   assert.equal(defaultModelForProvider("pi", "openrouter"), "openrouter/auto");
-  assert.equal(defaultModelForProvider("codex", "openai"), "gpt-6.1-sol");
+  assert.equal(defaultModelForProvider("codex", "openai"), "gpt-6.2-sol");
   assert.equal(defaultModelForProvider("claude", "anthropic"), "claude-opus-5-5");
   assert.equal(defaultModelForProvider("codex", "anthropic"), undefined, "the Codex CLI runs no Anthropic model");
   assert.equal(defaultModelForProvider("claude", "openrouter"), undefined, "the Claude CLI runs no OpenRouter model");
@@ -140,18 +140,18 @@ test("the curated catalog contains only current model families", () => {
       "claude-opus-4-8",
       "claude-sonnet-5-5",
       "claude-haiku-4-5",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
       "gpt-6.1-terra",
-      "gpt-6-astra",
+      "gpt-6.3-astra",
       "gpt-6-luna",
       "openrouter/auto",
     ],
   );
-  assert.equal(getRequiredModel("gpt-6-astra").contextWindow, 1_050_000);
-  assert.equal(getRequiredModel("gpt-6.1-sol").contextWindow, 1_050_000);
+  assert.equal(getRequiredModel("gpt-6.3-astra").contextWindow, 1_050_000);
+  assert.equal(getRequiredModel("gpt-6.2-sol").contextWindow, 1_050_000);
   assert.equal(getRequiredModel("claude-sonnet-5-5").contextWindow, 1_000_000);
   assert.equal(getRequiredModel("gpt-6-luna").contextWindow, 1_050_000);
-  assert.deepEqual(getRequiredModel("gpt-6.1-sol").cost, {
+  assert.deepEqual(getRequiredModel("gpt-6.2-sol").cost, {
     input: 2,
     output: 10,
     cacheRead: 0.1,
@@ -195,9 +195,9 @@ test("the ChatGPT-subscription Terra keeps its namespaced identity", () => {
 });
 
 test("the voice model follows the provider of the default model", () => {
-  assert.equal(voiceModelFor("gpt-6.1-sol"), "gpt-6.1-terra");
-  assert.equal(voiceModelFor("gpt-6-astra"), "gpt-6.1-terra");
-  assert.equal(voiceModelFor("codex/gpt-6.1-sol"), "codex/gpt-6.1-terra");
+  assert.equal(voiceModelFor("gpt-6.2-sol"), "gpt-6.1-terra");
+  assert.equal(voiceModelFor("gpt-6.3-astra"), "gpt-6.1-terra");
+  assert.equal(voiceModelFor("codex/gpt-6.2-sol"), "codex/gpt-6.1-terra");
   assert.equal(voiceModelFor("claude-opus-5-5"), "claude-sonnet-5-5");
   assert.equal(voiceModelFor("claude-haiku-4-5"), "claude-sonnet-5-5");
   assert.equal(voiceModelFor("openrouter/auto"), undefined);
@@ -206,10 +206,13 @@ test("the voice model follows the provider of the default model", () => {
 
 test("retired model ids resolve to their successors and stay out of every catalog", () => {
   const successors = {
-    "gpt-5.6-sol": "gpt-6.1-sol",
-    "gpt-5.6-terra": "gpt-6.1-sol",
+    "gpt-6.1-sol": "gpt-6.2-sol",
+    "gpt-6-astra": "gpt-6.3-astra",
+    "gpt-6.2-astra": "gpt-6.3-astra",
+    "gpt-5.6-sol": "gpt-6.2-sol",
+    "gpt-5.6-terra": "gpt-6.2-sol",
     "gpt-5.6-luna": "gpt-6-luna",
-    "gpt-6-sol": "gpt-6.1-sol",
+    "gpt-6-sol": "gpt-6.2-sol",
     "claude-sonnet-5": "claude-sonnet-5-5",
     "claude-opus-5": "claude-opus-5-5",
     "claude-fable-5": "claude-fable-5-1",
@@ -226,8 +229,8 @@ test("retired model ids resolve to their successors and stay out of every catalo
     );
     assert.equal(DEFAULT_WEBUI_MODEL_IDS.includes(retired), false, `${retired} is back in the web picker`);
   }
-  assert.equal(canonicalModelId("codex/gpt-5.6-terra"), "codex/gpt-6.1-sol");
-  assert.equal(getRequiredModel("codex/gpt-5.6-terra").id, "codex/gpt-6.1-sol");
+  assert.equal(canonicalModelId("codex/gpt-5.6-terra"), "codex/gpt-6.2-sol");
+  assert.equal(getRequiredModel("codex/gpt-5.6-terra").id, "codex/gpt-6.2-sol");
   assert.equal(canonicalModelId("claude-opus-4-8"), "claude-opus-4-8");
 });
 
@@ -240,11 +243,11 @@ test("auxiliary models come from the configured base model's own provider", () =
   assert.equal(auxiliaryModelFor("claude-opus-4-8"), "claude-haiku-4-5");
   assert.equal(auxiliaryModelFor("claude-fable-5-1"), "claude-haiku-4-5");
   assert.equal(
-    auxiliaryModelFor("gpt-6.1-sol"),
+    auxiliaryModelFor("gpt-6.2-sol"),
     "gpt-6-luna",
     "an OpenAI deployment gets an OpenAI auxiliary, never Haiku",
   );
-  assert.equal(auxiliaryModelFor("gpt-6-astra"), "gpt-6-luna");
+  assert.equal(auxiliaryModelFor("gpt-6.3-astra"), "gpt-6-luna");
 });
 
 test("the Anthropic auxiliary is resolvable by provider, so Anthropic-only surfaces keep working", () => {
@@ -312,7 +315,7 @@ test("context token budget is half of each model's real input room", () => {
   assert.equal(String(opus55.provider), "anthropic");
   assert.deepEqual(opus55.cost, { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, tiers: undefined });
   assert.equal(contextTokenBudgetForModel("claude-opus-5-5"), 150_000);
-  assert.equal(contextTokenBudgetForModel("gpt-6.1-sol"), 150_000);
+  assert.equal(contextTokenBudgetForModel("gpt-6.2-sol"), 150_000);
   assert.equal(contextTokenBudgetForModel("claude-not-a-real-model"), undefined);
   for (const m of SELECTABLE_BASE_MODELS) {
     const budget = contextTokenBudgetForModel(m.id);
@@ -322,7 +325,7 @@ test("context token budget is half of each model's real input room", () => {
 });
 
 test("personal models retain canonical endpoints when org endpoints are overridden", () => {
-  const ids = ["claude-opus-5-5", "gpt-6.1-sol", "gpt-6-astra"];
+  const ids = ["claude-opus-5-5", "gpt-6.2-sol", "gpt-6.3-astra"];
   const canonical = new Map(ids.map((id) => [id, getRequiredModel(id).baseUrl]));
   setProviderBaseUrls({ anthropic: "https://org.invalid/anthropic", openai: "https://org.invalid/openai" });
   try {

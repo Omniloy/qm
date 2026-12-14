@@ -39,6 +39,11 @@ import {
   SUBAGENT_TREE_RUN_CAP,
 } from "./sessions/session-syscalls.ts";
 import { createPostgresBrokerSessions, type BrokerSessionStore } from "./auth/broker-sessions.ts";
+import {
+  createMemoryPortalSessions,
+  createPostgresPortalSessions,
+  type PortalSessionStore,
+} from "./auth/portal-sessions.ts";
 import { createDirectFileUploads, type DirectFileUploads } from "./files/direct-file-upload.ts";
 import { createPostgresFileUploadStore } from "./files/file-upload-store.ts";
 import {
@@ -446,6 +451,7 @@ import {
   auxiliaryModelFor,
   auxiliaryModelForProvider,
   canonicalModelId,
+  codexProviderModelId,
   defaultModelForHarness,
   modelProviderAvailabilityFor,
   modelServiceable,
@@ -630,6 +636,7 @@ export interface BuiltApp {
   featureFlags: FeatureFlagStore;
   replayDedupe?: ReplayDedupe;
   brokerSessions?: BrokerSessionStore;
+  portalSessions: PortalSessionStore;
   directory: DirectoryStore;
   projects: ProjectStore;
   environments: EnvironmentStore;
@@ -1583,13 +1590,17 @@ export function buildApp(
     return claudeHarnessAuthEnv(harnessAuth, keychainEnv);
   };
   const orgCodexSignIn = Boolean(
-    config.codexAuthFile ||
-    config.codexAuthCredential ||
-    config.codexProcessEnv.CODEX_ACCESS_TOKEN ||
-    config.codexProxy,
+    config.codexAuthFile || config.codexAuthCredential || config.codexProcessEnv.CODEX_ACCESS_TOKEN,
   );
+  const codexProxyOrigin = config.codexProxy && URL.parse(config.codexProxy.url)?.origin;
+  const proxyServesOpenAI =
+    codexProxyOrigin &&
+    config.providerBaseUrls?.openai &&
+    new URL(config.providerBaseUrls.openai).origin === codexProxyOrigin;
+  const orgFallbackModel = (harnessId: string, modelId: string) =>
+    harnessId === "pi" && proxyServesOpenAI && !orgCodexSignIn ? codexProviderModelId(modelId) : modelId;
   const orgServesModel = async (harnessId: string, modelId: string) => {
-    if (resolveModel(modelId)?.provider === CODEX_SUBSCRIPTION_PROVIDER) return orgCodexSignIn;
+    if (resolveModel(modelId)?.provider === CODEX_SUBSCRIPTION_PROVIDER) return Boolean(await orgCodexAccessToken());
     if (harnessId === "claude") {
       const env = { ...config.claudeProcessEnv, ...(await claudeAuthEnv()) };
       return Boolean(
@@ -1792,6 +1803,12 @@ export function buildApp(
   }
 
   const brokerSessions = config.databaseUrl ? createPostgresBrokerSessions(config.databaseUrl) : undefined;
+  const portalSessions = config.databaseUrl
+    ? createPostgresPortalSessions(
+        config.databaseUrl,
+        deriveConnectorKey(config.connectorSecretKey ?? randomBytes(32), "portal-sessions"),
+      )
+    : createMemoryPortalSessions();
   const replayDedupe = config.databaseUrl ? createPostgresReplayDedupe(config.databaseUrl) : createMemoryReplayDedupe();
   const metrics = config.databaseUrl ? createPostgresMetricsSink(config.databaseUrl) : createMetricsSink();
   const credentialUsage = config.databaseUrl
@@ -2215,6 +2232,7 @@ export function buildApp(
     ...(config.codexProxy ? { codexProxy: config.codexProxy } : {}),
     userModelCredentials,
     orgServesModel,
+    orgFallbackModel,
     ...(config.brandingDefault ? { brandingDefault: config.brandingDefault } : {}),
     sessionTapeMode: config.sessionTapeMode,
     sessions,
@@ -3204,7 +3222,7 @@ export function buildApp(
     browserProviders,
     browserRelay,
     userModelCredentials,
-    orgServesModel,
+    orgServesModel: (harnessId, modelId) => orgServesModel(harnessId, orgFallbackModel(harnessId, modelId)),
     modelRegistry,
     modelVerifier,
     refreshModels,
@@ -3260,6 +3278,7 @@ export function buildApp(
     featureFlags,
     ...(replayDedupe ? { replayDedupe } : {}),
     ...(brokerSessions ? { brokerSessions } : {}),
+    portalSessions,
     directory,
     projects,
     environments,
@@ -3318,6 +3337,7 @@ export function serverDeps(
     ...(config.requireSignedPortalIdentity ? { requireSignedPortalIdentity: true } : {}),
     ...(built.replayDedupe ? { replayDedupe: built.replayDedupe } : {}),
     ...(built.brokerSessions ? { brokerSessions: built.brokerSessions } : {}),
+    portalSessions: built.portalSessions,
     config: built.config,
     ...(built.screenSecurity ? { screenSecurity: built.screenSecurity } : {}),
     screeningReports: built.screeningReports,

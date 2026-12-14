@@ -101,11 +101,19 @@ export function heldOutput(pending: PendingApproval | undefined, language: Voice
   return { source: view.held, category };
 }
 
-export function heldSubagents(sessions: readonly CoreSession[]): Map<string, CoreSession> {
+export function heldSubagents(
+  sessions: readonly CoreSession[],
+  include?: (session: CoreSession) => boolean,
+): Map<string, CoreSession> {
   const byId = new Map(sessions.map((session) => [session.id, session]));
   const held = new Map<string, CoreSession>();
   for (const session of sessions) {
-    if (!session.threadRef.startsWith(SUBAGENT_THREAD_PREFIX) || taskState(session) !== "held") continue;
+    if (
+      !session.threadRef.startsWith(SUBAGENT_THREAD_PREFIX) ||
+      taskState(session) !== "held" ||
+      include?.(session) === false
+    )
+      continue;
     let root = session;
     for (let hops = 0; hops < sessions.length && root.threadRef.startsWith(SUBAGENT_THREAD_PREFIX); hops++) {
       const parent = root.parentSessionId ? byId.get(root.parentSessionId) : undefined;
@@ -182,23 +190,35 @@ async function findTask(deps: VoiceToolDeps, taskRef: string): Promise<CoreSessi
 }
 
 async function heldTarget(deps: VoiceToolDeps, session: CoreSession): Promise<CoreSession> {
+  if (session.awaitingInput) return session;
   return heldSubagents(await deps.sessions()).get(session.id) ?? session;
 }
 
 async function decide(deps: VoiceToolDeps, taskRef: string, approved: boolean): Promise<VoiceToolOutcome> {
   const session = await findTask(deps, taskRef);
   if (!session?.id) return fail("task_not_found");
-  const sessionId = (await heldTarget(deps, session)).id;
-  const pending = leadingApproval(await deps.approvals(sessionId));
+  let target = session;
+  let pending = leadingApproval(await deps.approvals(session.id));
+  if (!pending) {
+    const sessions = await deps.sessions();
+    const child = heldSubagents(sessions).get(session.id);
+    if (child) {
+      if (heldSubagents(sessions, (candidate) => candidate.id !== child.id).has(session.id))
+        return fail("multiple_held_subtasks_open_task");
+      target = child;
+      pending = leadingApproval(await deps.approvals(target.id));
+    }
+  }
   if (!pending) return fail("nothing_to_approve");
+  const sessionId = target.id;
   const hold = heldOutput(pending, deps.settings().language);
-  const title = titleOf(deps, session);
+  const title = titleOf(deps, target);
   const activity = (): VoiceActivity | undefined => {
-    if (hold) return { kind: approved ? "allowed" : "kept_blocked", title, taskRef: session.threadRef };
+    if (hold) return { kind: approved ? "allowed" : "kept_blocked", title, taskRef: target.threadRef };
     return approved ? { kind: "approved", title, taskRef: session.threadRef } : undefined;
   };
   return {
-    ...ok({ taskRef: session.threadRef, awaitingConfirmation: true, ...(hold ? { hold } : {}) }),
+    ...ok({ taskRef: target.threadRef, awaitingConfirmation: true, ...(hold ? { hold } : {}) }),
     confirm: {
       approved,
       title,
