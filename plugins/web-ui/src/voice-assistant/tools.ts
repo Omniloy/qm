@@ -164,6 +164,17 @@ export function taskSummaries(
     .map(({ taskRef, title, state }) => ({ taskRef, title, state }));
 }
 
+export function voiceBackgroundTasks(
+  user: string,
+  sessions: readonly CoreSession[],
+  titles: ReadonlyMap<string, string>,
+  starting: ReadonlyMap<string, VoiceTaskSummary["state"]>,
+): VoiceTaskSummary[] {
+  return taskSummaries(sessions, titles, starting, Number.POSITIVE_INFINITY)
+    .filter((task) => task.state !== "idle" && isVoiceThread(user, task.taskRef))
+    .slice(0, VOICE_MAX_RUNNING_TASKS);
+}
+
 function validFrom(from: unknown): from is number {
   return typeof from === "number" && Number.isInteger(from) && from >= 0;
 }

@@ -16,6 +16,7 @@ import {
   runVoiceTool,
   taskState,
   taskSummaries,
+  voiceBackgroundTasks,
   type VoiceToolDeps,
 } from "../src/voice-assistant/tools.ts";
 
@@ -404,6 +405,20 @@ test("task summaries carry the delegated title and never the task's output", () 
   const titles = new Map([["web:ana:voice:1", "Resumen del correo"]]);
   const summaries = taskSummaries([session("web:ana:voice:1", { title: "Resume el último correo" })], titles);
   assert.deepEqual(summaries, [{ taskRef: "web:ana:voice:1", title: "Resumen del correo", state: "idle" }]);
+});
+
+test("the voice status excludes a held web chat while preserving holds on tasks started from voice", () => {
+  const web = session("web:ana:hello", { title: "hello" });
+  const voice = session("web:ana:voice:receipts", { title: "Revisar recibos" });
+  const held = { awaitingInput: true, securityHeld: true };
+  const webChild = session("agent:main:subagent:web", { ...held, parentSessionId: web.id });
+  const voiceChild = session("agent:main:subagent:voice", { ...held, parentSessionId: voice.id });
+  const background = (sessions: CoreSession[]) => voiceBackgroundTasks("ana", sessions, new Map(), new Map());
+  assert.deepEqual(background([web, webChild]), []);
+  assert.deepEqual(background([web, webChild, voice, voiceChild]), [
+    { taskRef: voice.threadRef, title: voice.title, state: "held" },
+  ]);
+  assert.equal(taskSummaries([web, webChild])[0]?.state, "held");
 });
 
 test("a task that started before its session is listed still counts as running, until the list has it", () => {

@@ -33,7 +33,6 @@ import {
   DEFAULT_VAD_OPTIONS,
   DEFAULT_VOICE_ORG_CONFIG,
   VOICE_CHANNEL_NAME,
-  VOICE_MAX_RUNNING_TASKS,
   modelFileKey,
   unavailableModelKey,
   type AsrEngineId,
@@ -65,6 +64,7 @@ import {
   leadingApproval,
   runVoiceTool,
   taskSummaries,
+  voiceBackgroundTasks,
   type TaskTail,
   type VoiceToolDeps,
 } from "./tools.ts";
@@ -505,15 +505,7 @@ export async function startVoice(takeover = true): Promise<void> {
         ),
       runTool: (call) => runVoiceTool(call, deps),
       runningTasks: () => taskSummaries(sessionsState.list, titles, startingTasks(user)),
-      backgroundTasks: () =>
-        taskSummaries(sessionsState.list, titles, startingTasks(user), Number.POSITIVE_INFINITY)
-          .filter(
-            (task) =>
-              task.state !== "idle" &&
-              (isVoiceThread(user, task.taskRef) ||
-                (runtimeSettings().announceScope === "all" && task.state === "held")),
-          )
-          .slice(0, VOICE_MAX_RUNNING_TASKS),
+      backgroundTasks: () => voiceBackgroundTasks(user, sessionsState.list, titles, startingTasks(user)),
       chime: (kind) => playChime(audio.context, audio.output, kind),
       setMuted: (muted) => audio.setMuted(muted),
       microphone: () => audio.microphone(),
